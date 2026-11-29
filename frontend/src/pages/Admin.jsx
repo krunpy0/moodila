@@ -1,3 +1,5 @@
+import ErrorNotice from '../components/ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
@@ -29,7 +31,7 @@ export default function Admin() {
   const { data: profileData, isLoading: isProfileLoading } = useProfileQuery()
   const user = profileData?.user
 
-  const { data: list, isLoading, isError, error } = useAdminAnnouncementsQuery(Boolean(user?.is_admin))
+  const { data: list, isLoading, isError, error, refetch, isFetching } = useAdminAnnouncementsQuery(Boolean(user?.is_admin))
 
   const createMutation = useCreateAnnouncementMutation()
   const updateMutation = useUpdateAnnouncementMutation()
@@ -149,7 +151,7 @@ export default function Admin() {
           setShowCreatePreview(false)
         },
         onError: (err) => {
-          setFormError(err.message || 'Error creating announcement')
+          setFormError(errorMessage(err, t))
         },
       },
     )
@@ -541,7 +543,7 @@ export default function Admin() {
 
           {isLoading && <AdminSkeleton />}
           {isError && (
-            <p className="text-body-sm font-body-sm text-error">{error?.message || 'Failed to load'}</p>
+            <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
           )}
 
           {!isLoading && filteredList.length === 0 && (
@@ -910,7 +912,7 @@ function AnnouncementStatsModal({ item, onClose, modalRef, t }) {
   const [activeTab, setActiveTab] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
 
-  const { data: statsData, isLoading, isError, error } = useAdminAnnouncementStatsQuery(item?.id, Boolean(item?.id))
+  const { data: statsData, isLoading, isError, error, refetch, isFetching } = useAdminAnnouncementStatsQuery(item?.id, Boolean(item?.id))
 
   const totalReads = statsData?.reads_count ?? item?.reads_count ?? 0
   const totalDismisses = statsData?.dismisses_count ?? item?.dismisses_count ?? 0
@@ -1034,9 +1036,7 @@ function AnnouncementStatsModal({ item, onClose, modalRef, t }) {
           )}
 
           {isError && (
-            <div className="p-4 rounded-2xl bg-error-container/20 text-error text-body-sm text-center">
-              {error?.message || 'Failed to load statistics'}
-            </div>
+            <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
           )}
 
           {!isLoading && !isError && interactions.length === 0 && (

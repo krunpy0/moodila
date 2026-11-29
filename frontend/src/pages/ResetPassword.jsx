@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ export default function ResetPassword() {
   const { t } = useLanguage();
 
   const resetMutation = useMutation({
+    meta: { suppressToast: true },
     mutationFn: () => resetPassword(token, newPassword),
     onSuccess: () => {
       navigate("/login", {
@@ -23,7 +25,7 @@ export default function ResetPassword() {
         state: { message: t("auth.passwordResetSuccess") },
       });
     },
-    onError: (requestError) => setError(requestError.message),
+    onError: (requestError) => setError(errorMessage(requestError, t)),
   });
 
   const submit = (event) => {

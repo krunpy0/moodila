@@ -1,3 +1,4 @@
+import ErrorNotice from './ErrorNotice'
 import { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useEntryReactionsQuery } from '../api/queries'
@@ -8,7 +9,7 @@ import { ReactionsSkeleton } from './skeleton/PageSkeletons'
 import { haptics } from '../utils/haptics'
 
 export default function ReactionsModal({ entryId, isOpen, onClose }) {
-  const { data: reactors = [], isLoading, isError } = useEntryReactionsQuery(entryId, isOpen)
+  const { data: reactors = [], isLoading, isError, error, refetch, isFetching } = useEntryReactionsQuery(entryId, isOpen)
   const { t } = useLanguage()
   const [selectedEmoji, setSelectedEmoji] = useState('ALL')
   const modalRef = useRef(null)
@@ -115,9 +116,7 @@ export default function ReactionsModal({ entryId, isOpen, onClose }) {
           {isLoading ? (
             <ReactionsSkeleton />
           ) : isError ? (
-            <div className="py-lg text-center text-body-sm text-error">
-              {t('common.error')}
-            </div>
+            <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
           ) : filteredReactors.length === 0 ? (
             <div className="py-lg text-center text-body-sm text-on-surface-variant/70">
               {t('reactions.empty')}

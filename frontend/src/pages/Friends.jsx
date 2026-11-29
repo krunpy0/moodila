@@ -1,3 +1,5 @@
+import ErrorNotice from '../components/ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -38,7 +40,7 @@ export default function Friends() {
       onSuccess: () => haptics.success(),
       onError: (err) => {
         haptics.error()
-        notify(err.message, 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -48,7 +50,7 @@ export default function Friends() {
     cancelRequest.mutate(userId, {
       onError: (err) => {
         haptics.error()
-        notify(err.message, 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -58,7 +60,7 @@ export default function Friends() {
     unfriend.mutate(userId, {
       onError: (err) => {
         haptics.error()
-        notify(err.message, 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -68,7 +70,7 @@ export default function Friends() {
     declineRequest.mutate(friendshipId, {
       onError: (err) => {
         haptics.error()
-        notify(err.message, 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -78,7 +80,7 @@ export default function Friends() {
     acceptRequest.mutate(friendshipId, {
       onError: (err) => {
         haptics.error()
-        notify(err.message, 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -127,7 +129,9 @@ export default function Friends() {
 
             {!isLoading && Array.from(searchTerm).length >= 2 && (
               <UserSection title={t('common.seeAll')}>
-                {searchQuery.isLoading ? (
+                {searchQuery.isError ? (
+                  <ErrorNotice error={searchQuery.error} onRetry={() => searchQuery.refetch()} retrying={searchQuery.isFetching} />
+                ) : searchQuery.isLoading ? (
                   Array.from({ length: 3 }, (_, i) => <FriendRowSkeleton key={i} />)
                 ) : (
                   <>
@@ -197,9 +201,7 @@ export default function Friends() {
 
           {error && (
             <div className="col-span-12">
-              <p role="alert" className="text-center text-body-sm text-error">
-                {error.message}
-              </p>
+              <ErrorNotice error={error} onRetry={() => (friendsQuery.error ? friendsQuery : pendingQuery).refetch()} retrying={friendsQuery.isFetching || pendingQuery.isFetching} />
             </div>
           )}
         </div>

@@ -1,3 +1,5 @@
+import ErrorNotice from './ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -39,8 +41,8 @@ const severityBadgeStyles = {
 export default function NotificationCenterModal({ isOpen, onClose }) {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('notifications')
-  const { data: notifications = [], isLoading } = useNotificationsQuery(isOpen)
-  const { data: inboxAnnouncements = [], isLoading: isInboxLoading } = useAnnouncementsInboxQuery(isOpen)
+  const { data: notifications = [], isLoading, error: notificationsError, refetch: retryNotifications, isFetching: fetchingNotifications } = useNotificationsQuery(isOpen)
+  const { data: inboxAnnouncements = [], isLoading: isInboxLoading, error: inboxError, refetch: retryInbox, isFetching: fetchingInbox } = useAnnouncementsInboxQuery(isOpen)
   const markReadMutation = useMarkNotificationsAsReadMutation()
   const markAnnouncementReadMutation = useMarkAnnouncementReadMutation()
   const { t } = useLanguage()
@@ -68,7 +70,7 @@ export default function NotificationCenterModal({ isOpen, onClose }) {
         setPushState((prev) => ({ ...prev, subscribed: true, permission: 'granted', loading: false }))
       }
     } catch (err) {
-      setPushState((prev) => ({ ...prev, loading: false, error: err.message || 'Error' }))
+      setPushState((prev) => ({ ...prev, loading: false, error: errorMessage(err, t) }))
     }
   }
 
@@ -327,10 +329,16 @@ export default function NotificationCenterModal({ isOpen, onClose }) {
           </div>
         )}
 
+        {pushState.error && activeTab === 'notifications' && (
+          <p role="alert" className="bg-error-container px-lg py-sm text-body-sm text-on-error-container">{pushState.error}</p>
+        )}
+
         {/* Content list */}
         <div className="flex-1 overflow-y-auto p-md space-y-sm">
           {activeTab === 'notifications' ? (
-            isLoading ? (
+            notificationsError ? (
+              <ErrorNotice error={notificationsError} onRetry={() => retryNotifications()} retrying={fetchingNotifications} />
+            ) : isLoading ? (
               <NotificationSkeleton />
             ) : notifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-xl text-center">
@@ -389,7 +397,9 @@ export default function NotificationCenterModal({ isOpen, onClose }) {
             )
           ) : (
             // Announcements Tab
-            isInboxLoading ? (
+            inboxError ? (
+              <ErrorNotice error={inboxError} onRetry={() => retryInbox()} retrying={fetchingInbox} />
+            ) : isInboxLoading ? (
               <NotificationSkeleton />
             ) : inboxAnnouncements.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-xl text-center">

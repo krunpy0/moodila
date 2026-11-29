@@ -1,4 +1,4 @@
-import { api, apiURL, getCSRFToken } from './client'
+import { api, apiURL, fetchResponse, getCSRFToken, responseError } from './client'
 import { saveOfflineEntry, syncOfflineEntries } from '../utils/offlineStore'
 
 export const getEntry = (date) => api(`/entries/me?date=${encodeURIComponent(date)}`)
@@ -25,8 +25,7 @@ export const saveEntry = async (entry) => {
   try {
     return await saveEntryDirect(entry)
   } catch (err) {
-    // If error is network related (e.g. Failed to fetch), store offline
-    if (err.name === 'TypeError' || err.message?.includes('fetch') || !navigator.onLine) {
+    if (err.code === 'network') {
       console.warn('Network request failed, saving entry offline:', err)
       return saveOfflineEntry(entry)
     }
@@ -68,7 +67,7 @@ export const requestPhotoUpload = (file) =>
 export async function uploadEntryPhoto(file) {
   const { upload_url: uploadURL, photo_url: photoURL } = await requestPhotoUpload(file)
   const csrfToken = getCSRFToken()
-  const response = await fetch(apiURL(uploadURL), {
+  const response = await fetchResponse(apiURL(uploadURL), {
     method: 'PUT',
     credentials: 'include',
     headers: {
@@ -78,20 +77,7 @@ export async function uploadEntryPhoto(file) {
     },
     body: file,
   })
-  if (!response.ok) {
-    let msg = 'Could not upload photo. Please try again.'
-    let code
-    try {
-      const data = await response.json()
-      if (data && data.error) {
-        msg = data.error
-      }
-      code = data?.code
-    } catch (_) {}
-    const error = new Error(msg)
-    error.code = code
-    throw error
-  }
+  if (!response.ok) throw await responseError(response)
   return photoURL
 }
 
@@ -109,7 +95,7 @@ export async function uploadEntryAudio(audioBlob) {
   const file = new File([audioBlob], audioBlob.name || defaultName, { type: mime || defaultType })
   const { upload_url: uploadURL, audio_url: audioURL } = await requestAudioUpload(file)
   const csrfToken = getCSRFToken()
-  const response = await fetch(apiURL(uploadURL), {
+  const response = await fetchResponse(apiURL(uploadURL), {
     method: 'PUT',
     credentials: 'include',
     headers: {
@@ -119,16 +105,7 @@ export async function uploadEntryAudio(audioBlob) {
     },
     body: file,
   })
-  if (!response.ok) {
-    let msg = 'Could not upload voice note. Please try again.'
-    try {
-      const data = await response.json()
-      if (data && data.error) {
-        msg = data.error
-      }
-    } catch (_) {}
-    throw new Error(msg)
-  }
+  if (!response.ok) throw await responseError(response)
   return audioURL
 }
 

@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { useLanguage } from '../context/LanguageContext'
+import { errorMessage, isCancelledRequest } from '../utils/errorFeedback'
 
 const NotificationsContext = createContext(null)
 
 let notifyFromOutside = null
 
 export function notifyError(error) {
-  const message = error?.message || 'Something went wrong. Please try again.'
-  notifyFromOutside?.(message, 'error')
+  if (!isCancelledRequest(error)) notifyFromOutside?.(error, 'error')
 }
 
 export function notifySuccess(message) {
@@ -18,6 +19,7 @@ export function notifyInfo(message) {
 }
 
 export function NotificationsProvider({ children }) {
+  const { t } = useLanguage()
   const [notifications, setNotifications] = useState([])
 
   const dismiss = useCallback((id) => {
@@ -30,14 +32,18 @@ export function NotificationsProvider({ children }) {
   }, [])
 
   const notify = useCallback(
-    (message, type = 'success') => {
+    (content, type = 'success') => {
+      const message = typeof content === 'string' ? content : errorMessage(content, t)
       const id = `${Date.now()}-${Math.random()}`
-      setNotifications((current) => [...current, { id, message, type, isExiting: false }])
+      setNotifications((current) => {
+        if (type === 'error' && current.some((item) => item.type === type && item.message === message && !item.isExiting)) return current
+        return [...current, { id, message, type, isExiting: false }]
+      })
       window.setTimeout(() => {
         dismiss(id)
-      }, 4500)
+      }, type === 'error' ? 8500 : 4500)
     },
-    [dismiss]
+    [dismiss, t]
   )
 
   notifyFromOutside = notify
@@ -49,8 +55,6 @@ export function NotificationsProvider({ children }) {
       {children}
       <div
         className="pointer-events-none fixed inset-x-0 top-safe-4 z-[100] mx-auto flex w-full max-w-md flex-col gap-sm px-container-margin"
-        aria-live="polite"
-        aria-atomic="true"
       >
         {notifications.map(({ id, message, type, isExiting }) => (
           <div
@@ -74,7 +78,7 @@ export function NotificationsProvider({ children }) {
             <p className="min-w-0 flex-1 text-body-sm font-body-sm">{message}</p>
             <button
               type="button"
-              aria-label="Dismiss notification"
+              aria-label={t('errors.dismiss')}
               onClick={() => dismiss(id)}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-on-surface/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer transition-colors"
             >

@@ -1,3 +1,5 @@
+import ErrorNotice from '../components/ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md · anti-slop: verified */
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -58,10 +60,8 @@ export default function Home() {
     entriesQuery.isLoading ||
     summaryQuery.isLoading ||
     (isMultiMonthWeek && secondaryEntriesQuery.isLoading);
-  const error =
-    entriesQuery.error ||
-    summaryQuery.error ||
-    (isMultiMonthWeek ? secondaryEntriesQuery.error : null);
+  const failedQuery = [entriesQuery, summaryQuery, ...(isMultiMonthWeek ? [secondaryEntriesQuery] : [])].find((query) => query.isError);
+  const error = failedQuery?.error;
 
   const entriesByDate = useMemo(
     () => Object.fromEntries(allEntries.map((entry) => [entry.date, entry])),
@@ -92,7 +92,7 @@ export default function Home() {
         },
         onError: (err) => {
           haptics.error();
-          notify(err?.message || t("common.error"), "error");
+          notify(errorMessage(err, t), "error");
         },
       }
     );
@@ -488,12 +488,7 @@ export default function Home() {
             </div>
           )}
           {error && (
-            <p
-              role="alert"
-              className="text-center text-body-sm font-body-sm text-error"
-            >
-              {error.message}
-            </p>
+            <ErrorNotice error={error} onRetry={() => failedQuery.refetch()} retrying={failedQuery.isFetching} />
           )}
         </div>
       </main>

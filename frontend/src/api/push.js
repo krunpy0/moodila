@@ -31,22 +31,20 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 export async function subscribeToPushNotifications() {
-  const isEn = typeof localStorage !== 'undefined' && localStorage.getItem('moodshare_lang') === 'en'
-
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    throw new Error(isEn ? 'Push notifications not supported by your browser' : 'Push-уведомления не поддерживаются вашим браузером')
+    throw Object.assign(new Error('push_unsupported'), { code: 'push_unsupported' })
   }
 
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') {
-    throw new Error(isEn ? 'Push notifications permission denied' : 'Разрешение на push-уведомления отклонено')
+    throw Object.assign(new Error('push_permission'), { code: 'push_permission' })
   }
 
   const registration = await navigator.serviceWorker.ready
   const { public_key } = await fetchVAPIDPublicKey()
 
   if (!public_key) {
-    throw new Error(isEn ? 'Server did not return VAPID key' : 'Сервер не вернул VAPID ключ')
+    throw Object.assign(new Error('push_unavailable'), { code: 'push_unavailable' })
   }
 
   const convertedVapidKey = urlBase64ToUint8Array(public_key)

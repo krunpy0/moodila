@@ -9,6 +9,7 @@ import { ThemeProvider } from './context/ThemeContext.jsx'
 
 import { initSentry, captureSentryException } from './sentry.js'
 import { LanguageProvider } from './context/LanguageContext.jsx'
+import { isCancelledRequest } from './utils/errorFeedback.js'
 
 initSentry()
 
@@ -26,31 +27,32 @@ registerSW({ immediate: true })
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 },
+    queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1, networkMode: 'always' },
+    mutations: { networkMode: 'always' },
   },
   queryCache: new QueryCache({
     onError: (error, query) => {
+      if (isCancelledRequest(error)) return
       if (error?.status === 404 && query?.meta?.ignore404) return
       if (error?.status === 401) return
-      if (query?.meta?.suppressToast || query?.meta?.silent) return
       
       // Capture 5xx or unexpected network/runtime exceptions in Sentry
       if (!error?.status || error.status >= 500) {
         captureSentryException(error, { extra: { queryKey: query?.queryKey } })
       }
 
-      notifyError(error)
+      if (!query?.meta?.suppressToast && !query?.meta?.silent) notifyError(error)
     },
   }),
   mutationCache: new MutationCache({
-    onError: (error) => {
-      if (error?.status === 401) return
+    onError: (error, _variables, _onMutateResult, mutation) => {
+      if (isCancelledRequest(error)) return
 
       if (!error?.status || error.status >= 500) {
         captureSentryException(error)
       }
 
-      notifyError(error)
+      if (!mutation.meta?.suppressToast) notifyError(error)
     },
   }),
 })

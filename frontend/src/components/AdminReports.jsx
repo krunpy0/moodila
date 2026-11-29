@@ -1,3 +1,5 @@
+import ErrorNotice from './ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -17,7 +19,7 @@ export default function AdminReports() {
   const { notify } = useNotifications()
   const [statusFilter, setStatusFilter] = useState('all')
 
-  const { data, isLoading, isError, error } = useAdminReportsQuery(
+  const { data, isLoading, isError, error, refetch, isFetching } = useAdminReportsQuery(
     statusFilter === 'all' ? '' : statusFilter
   )
   const updateMutation = useUpdateAdminReportStatusMutation()
@@ -32,7 +34,7 @@ export default function AdminReports() {
           notify(t('admin.reportUpdated', 'Статус жалобы обновлен'), 'success')
         },
         onError: (err) => {
-          notify(err.message, 'error')
+          notify(errorMessage(err, t), 'error')
         },
       }
     )
@@ -53,7 +55,7 @@ export default function AdminReports() {
         notify(t('admin.contentDeletedSuccess', 'Публикация удалена, жалоба рассмотрена'), 'success')
       },
       onError: (err) => {
-        notify(err.message, 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -118,9 +120,7 @@ export default function AdminReports() {
       )}
 
       {isError && (
-        <div className="rounded-2xl bg-error-container/30 p-4 border border-error/20 text-error">
-          {error?.message || t('common.error', 'Ошибка загрузки')}
-        </div>
+        <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
       )}
 
       {!isLoading && !isError && reports.length === 0 && (

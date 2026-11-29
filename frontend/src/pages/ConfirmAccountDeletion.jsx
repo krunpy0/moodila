@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { confirmAccountDeletion, logout } from '../api/auth'
@@ -35,7 +36,7 @@ export default function ConfirmAccountDeletion() {
         state: { message: t('confirmDelete.successMessage') },
       })
     } catch (err) {
-      setError(err.message || t('confirmDelete.errorMessage'))
+      setError(errorMessage(err, t))
       setIsPending(false)
     }
   }

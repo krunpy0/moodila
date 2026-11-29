@@ -1,3 +1,5 @@
+import ErrorNotice from './ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 import { useRef, useState, useEffect } from 'react'
 import { useNotificationSettingsQuery, useUpdateNotificationSettingsMutation } from '../api/queries'
 import { getPushSubscriptionState, subscribeToPushNotifications, unsubscribeFromPushNotifications } from '../api/push'
@@ -12,7 +14,7 @@ export default function NotificationSettingsModal({ isOpen, onClose }) {
   const { notify } = useNotifications()
   const modalRef = useRef(null)
 
-  const { data: settings, isLoading, error } = useNotificationSettingsQuery(isOpen)
+  const { data: settings, isLoading, error, refetch, isFetching } = useNotificationSettingsQuery(isOpen)
   const updateMutation = useUpdateNotificationSettingsMutation()
 
   const [pushState, setPushState] = useState({
@@ -49,7 +51,7 @@ export default function NotificationSettingsModal({ isOpen, onClose }) {
     } catch (err) {
       haptics.error()
       setPushState((prev) => ({ ...prev, loading: false }))
-      notify(err.message || t('common.error'), 'error')
+      notify(errorMessage(err, t), 'error')
     }
   }
 
@@ -64,7 +66,7 @@ export default function NotificationSettingsModal({ isOpen, onClose }) {
       {
         onError: (err) => {
           haptics.error()
-          notify(err.message || t('common.error'), 'error')
+          notify(errorMessage(err, t), 'error')
         },
       }
     )
@@ -204,9 +206,7 @@ export default function NotificationSettingsModal({ isOpen, onClose }) {
           {isLoading ? (
             <NotificationSettingsSkeleton />
           ) : error ? (
-            <div className="rounded-xl bg-error-container p-sm text-body-sm text-on-error-container">
-              {error.message || t('common.error')}
-            </div>
+            <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
           ) : (
             settingItems.map((item) => (
               <div

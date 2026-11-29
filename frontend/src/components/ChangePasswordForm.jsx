@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { changePassword } from '../api/auth'
 import PasswordFieldsForm from './PasswordFieldsForm'
 import { useLanguage } from '../context/LanguageContext'
+import { errorMessage } from '../utils/errorFeedback'
 
 export default function ChangePasswordForm() {
   const { t } = useLanguage()
@@ -14,6 +15,7 @@ export default function ChangePasswordForm() {
   const [successMessage, setSuccessMessage] = useState('')
 
   const mutation = useMutation({
+    meta: { suppressToast: true },
     mutationFn: () => changePassword(oldPassword, newPassword),
     onSuccess: () => {
       setOldPassword('')
@@ -25,13 +27,13 @@ export default function ChangePasswordForm() {
     },
     onError: (err) => {
       setSuccessMessage('')
-      const msg = err.message || ''
-      if (msg.includes('Текущий пароль') || msg.toLowerCase().includes('current password')) {
-        setOldPasswordError(t('auth.password'))
-        setGeneralError('')
+      const message = errorMessage(err, t)
+      if (message === t('errors.currentPassword')) {
+        setOldPasswordError(t('errors.currentPassword'))
+        setGeneralError(message)
       } else {
         setOldPasswordError('')
-        setGeneralError(msg || t('common.error'))
+        setGeneralError(message)
       }
     },
   })

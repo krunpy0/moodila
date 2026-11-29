@@ -1,3 +1,4 @@
+import ErrorNotice from '../components/ErrorNotice'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -66,7 +67,8 @@ export default function Calendar() {
   }, [activeEntriesQuery.data, activeEndEntriesQuery.data, isMultiMonthWeek]);
 
   const isLoading = activeEntriesQuery.isLoading || friendsQuery.isLoading;
-  const error = activeEntriesQuery.error || friendsQuery.error;
+  const failedQuery = [activeEntriesQuery, ...(isMultiMonthWeek ? [activeEndEntriesQuery] : []), friendsQuery].find((query) => query.isError);
+  const error = failedQuery?.error;
 
   const friendIdParam = searchParams?.get("friend");
 
@@ -688,9 +690,7 @@ export default function Calendar() {
           </div>
 
           {error && (
-            <p role="alert" className="mt-md text-center text-xl font-body-sm text-error">
-              {error.message}
-            </p>
+            <ErrorNotice error={error} onRetry={() => failedQuery.refetch()} retrying={failedQuery.isFetching} />
           )}
         </section>
       ) : (
@@ -877,9 +877,7 @@ export default function Calendar() {
           </div>
 
           {error && (
-            <p role="alert" className="mt-md text-center text-xl font-body-sm text-error">
-              {error.message}
-            </p>
+            <ErrorNotice error={error} onRetry={() => failedQuery.refetch()} retrying={failedQuery.isFetching} />
           )}
         </section>
       )}

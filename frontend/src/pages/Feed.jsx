@@ -1,3 +1,5 @@
+import ErrorNotice from '../components/ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md · genre: editorial */
 import { useEffect, useRef, useState, useMemo } from "react";
 import { Link, useSearchParams, useLocation } from "react-router-dom";
@@ -79,7 +81,7 @@ export default function Feed() {
         },
         onError: (err) => {
           haptics.error();
-          notify(err?.message || (isRu ? "Ошибка" : "Error"), "error");
+          notify(errorMessage(err, t), "error");
         },
       });
     }
@@ -224,7 +226,7 @@ export default function Feed() {
       {
         onError: (err) => {
           haptics.error();
-          notify(err.message, "error");
+          notify(errorMessage(err, t), "error");
         },
       },
     );
@@ -315,7 +317,7 @@ export default function Feed() {
                     />
                   ))}
 
-                  {hasNextPage && (
+                  {hasNextPage && !feedQuery.isFetchNextPageError && (
                     <div ref={observerRef} className="py-md">
                       {isFetchingNextPage ? (
                         <FeedCardSkeleton />
@@ -367,12 +369,11 @@ export default function Feed() {
                 </>
               )}
               {feedQuery.isError && (
-                <p
-                  role="alert"
-                  className="py-lg text-center text-body-sm text-error"
-                >
-                  {feedQuery.error.message}
-                </p>
+                <ErrorNotice
+                  error={feedQuery.error}
+                  onRetry={() => feedQuery.isFetchNextPageError ? feedQuery.fetchNextPage() : feedQuery.refetch()}
+                  retrying={feedQuery.isFetching}
+                />
               )}
             </section>
           </div>
@@ -1004,7 +1005,7 @@ function CommentsSection({ entryId, onReport, commentsClosed }) {
         },
         onError: (err) => {
           haptics.error();
-          notify(err.message === "comments are closed for this entry" ? t("support.closed") : err.message, "error");
+          notify(errorMessage(err, t), "error");
         },
       },
     );
@@ -1018,7 +1019,7 @@ function CommentsSection({ entryId, onReport, commentsClosed }) {
         {
           onError: (err) => {
             haptics.error();
-            notify(err.message, "error");
+            notify(errorMessage(err, t), "error");
           },
         },
       );
@@ -1027,7 +1028,9 @@ function CommentsSection({ entryId, onReport, commentsClosed }) {
 
   return (
     <div className="mt-md border-t border-surface-container-low pt-md">
-      {commentsQuery.isLoading ? (
+      {commentsQuery.isError ? (
+        <ErrorNotice error={commentsQuery.error} onRetry={() => commentsQuery.refetch()} retrying={commentsQuery.isFetching} />
+      ) : commentsQuery.isLoading ? (
         <CommentsSkeleton />
       ) : (
         <div className="space-y-md">

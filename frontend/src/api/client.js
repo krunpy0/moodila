@@ -1,4 +1,24 @@
+import { isCancelledRequest } from '../utils/errorFeedback'
+
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+
+export async function fetchResponse(url, options) {
+  try {
+    return await fetch(url, options)
+  } catch (cause) {
+    if (options?.signal?.aborted || isCancelledRequest(cause) || cause?.name === 'TimeoutError') throw cause
+    throw Object.assign(new Error('Network request failed', { cause }), { code: 'network' })
+  }
+}
+
+export async function responseError(response) {
+  const body = await response.json().catch(() => null)
+  extractCSRF(response, body)
+  return Object.assign(new Error(typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`), {
+    status: response.status,
+    code: typeof body?.code === 'string' ? body.code : undefined,
+  })
+}
 
 let inMemoryCSRF = ''
 
@@ -107,7 +127,7 @@ const extractCSRF = (res, bodyData) => {
 async function refreshToken() {
   if (!refreshPromise) {
     const csrf = getCSRFToken()
-    refreshPromise = fetch(apiURL('/auth/refresh'), {
+    refreshPromise = fetchResponse(apiURL('/auth/refresh'), {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -116,17 +136,15 @@ async function refreshToken() {
       },
     })
       .then(async (res) => {
-        refreshPromise = null
         if (!res.ok) {
-          throw new Error('Refresh failed')
+          throw await responseError(res)
         }
         const data = await res.json()
         extractCSRF(res, data)
         return data
       })
-      .catch((err) => {
+      .finally(() => {
         refreshPromise = null
-        throw err
       })
   }
   return refreshPromise
@@ -138,7 +156,7 @@ export async function api(path, options = {}) {
   if (typeof localStorage !== 'undefined') {
     try {
       mockDate = localStorage.getItem('moodshare_mock_date')
-    } catch (_) {}
+    } catch {}
   }
   const headers = {
     'Content-Type': 'application/json',
@@ -148,7 +166,7 @@ export async function api(path, options = {}) {
     ...options.headers,
   }
 
-  let res = await fetch(apiURL(path), {
+  let res = await fetchResponse(apiURL(path), {
     credentials: 'include',
     ...options,
     headers,
@@ -172,7 +190,7 @@ export async function api(path, options = {}) {
         ...headers,
         ...(newCsrf ? { 'X-CSRF-Token': newCsrf } : {}),
       }
-      res = await fetch(apiURL(path), {
+      res = await fetchResponse(apiURL(path), {
         credentials: 'include',
         ...options,
         _isRetry: true,
@@ -181,17 +199,13 @@ export async function api(path, options = {}) {
       if (res && res.headers && res.headers.get('X-CSRF-Token')) {
         setCSRFToken(res.headers.get('X-CSRF-Token'))
       }
-    } catch (_) {
-      // Refresh failed, res remains 401
+    } catch (error) {
+      if (error.status !== 401 && error.status !== 403) throw error
     }
   }
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    extractCSRF(res, body)
-    const error = new Error(body.error || `${res.status} ${res.statusText}`)
-    error.status = res.status
-    throw error
+    throw await responseError(res)
   }
 
   if (res.status === 204) return null

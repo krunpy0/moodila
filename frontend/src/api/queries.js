@@ -46,17 +46,18 @@ export const useAppFeaturesQuery = () =>
 export const useSessionQuery = (enabled) =>
   useQuery({
     queryKey: queryKeys.session,
+    meta: { suppressToast: true },
     queryFn: getSession,
     enabled,
     staleTime: STALE_TIMES.STANDARD,
     retry: false,
   })
-export const useEntryQuery = (date, enabled = true) => useQuery({ queryKey: queryKeys.entry(date), queryFn: () => getEntry(date), enabled, staleTime: STALE_TIMES.STABLE, retry: false, meta: { ignore404: true } })
-export const useEntriesQuery = (month, enabled = true) => useQuery({ queryKey: queryKeys.entries(month), queryFn: () => getEntriesByMonth(month), enabled: Boolean(month) && enabled, staleTime: STALE_TIMES.STABLE })
-export const useEntrySummaryQuery = (month) => useQuery({ queryKey: queryKeys.entrySummary(month), queryFn: () => getEntrySummary(month), staleTime: STALE_TIMES.STANDARD })
+export const useEntryQuery = (date, enabled = true) => useQuery({ queryKey: queryKeys.entry(date), queryFn: () => getEntry(date), enabled, staleTime: STALE_TIMES.STABLE, retry: false, meta: { ignore404: true, suppressToast: true } })
+export const useEntriesQuery = (month, enabled = true) => useQuery({ queryKey: queryKeys.entries(month), meta: { suppressToast: true }, queryFn: () => getEntriesByMonth(month), enabled: Boolean(month) && enabled, staleTime: STALE_TIMES.STABLE })
+export const useEntrySummaryQuery = (month) => useQuery({ queryKey: queryKeys.entrySummary(month), meta: { suppressToast: true }, queryFn: () => getEntrySummary(month), staleTime: STALE_TIMES.STANDARD })
 export function useStatsQuery(period = 'month') {
-  const summary = useQuery({ queryKey: queryKeys.stats('summary'), queryFn: () => getStats('month', 'summary'), staleTime: STALE_TIMES.STANDARD })
-  const series = useQuery({ queryKey: queryKeys.stats(period), queryFn: () => getStats(period, 'series'), staleTime: STALE_TIMES.STANDARD })
+  const summary = useQuery({ queryKey: queryKeys.stats('summary'), meta: { suppressToast: true }, queryFn: () => getStats('month', 'summary'), staleTime: STALE_TIMES.STANDARD })
+  const series = useQuery({ queryKey: queryKeys.stats(period), meta: { suppressToast: true }, queryFn: () => getStats(period, 'series'), staleTime: STALE_TIMES.STANDARD })
   return {
     ...series,
     data: summary.data && series.data ? { ...summary.data, period, mood_series: series.data.mood_series } : undefined,
@@ -66,25 +67,26 @@ export function useStatsQuery(period = 'month') {
     refetch: () => Promise.all([summary.refetch(), series.refetch()]),
   }
 }
-export const useFriendEntriesQuery = (friendId, month, enabled = true) => useQuery({ queryKey: queryKeys.friendEntries(friendId, month), queryFn: () => getFriendEntriesByMonth(friendId, month), enabled: Boolean(friendId) && Boolean(month) && enabled, staleTime: STALE_TIMES.STABLE })
-export const useFriendsQuery = () => useQuery({ queryKey: queryKeys.friends, queryFn: getFriends, staleTime: STALE_TIMES.STATIC })
-export const usePendingFriendsQuery = () => useQuery({ queryKey: queryKeys.pendingFriends, queryFn: getPendingFriends, staleTime: STALE_TIMES.DYNAMIC })
+export const useFriendEntriesQuery = (friendId, month, enabled = true) => useQuery({ queryKey: queryKeys.friendEntries(friendId, month), meta: { suppressToast: true }, queryFn: () => getFriendEntriesByMonth(friendId, month), enabled: Boolean(friendId) && Boolean(month) && enabled, staleTime: STALE_TIMES.STABLE })
+export const useFriendsQuery = () => useQuery({ queryKey: queryKeys.friends, meta: { suppressToast: true }, queryFn: getFriends, staleTime: STALE_TIMES.STATIC })
+export const usePendingFriendsQuery = () => useQuery({ queryKey: queryKeys.pendingFriends, meta: { suppressToast: true }, queryFn: getPendingFriends, staleTime: STALE_TIMES.DYNAMIC })
 export const useFriendVisibilityDefaultsQuery = (enabled = true) =>
   useQuery({ queryKey: queryKeys.friendVisibilityDefaults, queryFn: getFriendVisibilityDefaults, enabled, staleTime: STALE_TIMES.DYNAMIC })
 
-export const useFeedQuery = (includeSelf = false) => useQuery({ queryKey: queryKeys.feed(includeSelf), queryFn: () => getFeed({ includeSelf }), staleTime: STALE_TIMES.DYNAMIC })
+export const useFeedQuery = (includeSelf = false) => useQuery({ queryKey: queryKeys.feed(includeSelf), meta: { suppressToast: true }, queryFn: () => getFeed({ includeSelf }), staleTime: STALE_TIMES.DYNAMIC })
 export const useInfiniteFeedQuery = (limit = 10, includeSelf = false) =>
   useInfiniteQuery({
     queryKey: queryKeys.feed(includeSelf),
+    meta: { suppressToast: true },
     queryFn: ({ pageParam }) => getFeed({ cursor: pageParam, limit, includeSelf }),
     initialPageParam: undefined,
     getNextPageParam: (lastPage) => lastPage.next_cursor || undefined,
     staleTime: STALE_TIMES.DYNAMIC,
   })
-export const useCommentsQuery = (entryId, enabled = true) => useQuery({ queryKey: queryKeys.comments(entryId), queryFn: () => getComments(entryId), enabled: Boolean(entryId) && enabled, staleTime: STALE_TIMES.DYNAMIC, retry: false, meta: { ignore404: true } })
-export const useEntryReactionsQuery = (entryId, enabled = true) => useQuery({ queryKey: queryKeys.reactions(entryId), queryFn: () => getEntryReactions(entryId), enabled: Boolean(entryId) && enabled, staleTime: STALE_TIMES.DYNAMIC, retry: false, meta: { ignore404: true } })
-export const useProfileQuery = () => useQuery({ queryKey: queryKeys.profile, queryFn: getMyProfile, staleTime: STALE_TIMES.STANDARD })
-export const useFriendProfileQuery = (friendId, enabled = true) => useQuery({ queryKey: queryKeys.friendProfile(friendId), queryFn: () => getFriendProfile(friendId), enabled: Boolean(friendId) && enabled, staleTime: STALE_TIMES.STANDARD, retry: false })
+export const useCommentsQuery = (entryId, enabled = true) => useQuery({ queryKey: queryKeys.comments(entryId), queryFn: () => getComments(entryId), enabled: Boolean(entryId) && enabled, staleTime: STALE_TIMES.DYNAMIC, retry: false, meta: { ignore404: true, suppressToast: true } })
+export const useEntryReactionsQuery = (entryId, enabled = true) => useQuery({ queryKey: queryKeys.reactions(entryId), queryFn: () => getEntryReactions(entryId), enabled: Boolean(entryId) && enabled, staleTime: STALE_TIMES.DYNAMIC, retry: false, meta: { ignore404: true, suppressToast: true } })
+export const useProfileQuery = () => useQuery({ queryKey: queryKeys.profile, meta: { suppressToast: true }, queryFn: getMyProfile, staleTime: STALE_TIMES.STANDARD })
+export const useFriendProfileQuery = (friendId, enabled = true) => useQuery({ queryKey: queryKeys.friendProfile(friendId), meta: { suppressToast: true }, queryFn: () => getFriendProfile(friendId), enabled: Boolean(friendId) && enabled, staleTime: STALE_TIMES.STANDARD, retry: false })
 export const useUserSearchQuery = (query) =>
   useQuery({
     queryKey: ['users', 'search', query],
@@ -95,11 +97,12 @@ export const useUserSearchQuery = (query) =>
     meta: { suppressToast: true },
   })
 
-export const useNotificationsQuery = (enabled = true) => useQuery({ queryKey: queryKeys.notifications, queryFn: () => fetchNotifications(), enabled, staleTime: STALE_TIMES.DYNAMIC })
+export const useNotificationsQuery = (enabled = true) => useQuery({ queryKey: queryKeys.notifications, meta: { suppressToast: true }, queryFn: () => fetchNotifications(), enabled, staleTime: STALE_TIMES.DYNAMIC })
 export const useUnreadNotificationCountQuery = (enabled = true) => useQuery({ queryKey: queryKeys.unreadCount, queryFn: fetchUnreadNotificationCount, enabled, staleTime: STALE_TIMES.DYNAMIC })
 export const useNotificationSettingsQuery = (enabled = true) =>
   useQuery({
     queryKey: queryKeys.notificationSettings,
+    meta: { suppressToast: true },
     queryFn: fetchNotificationSettings,
     enabled,
     staleTime: STALE_TIMES.STANDARD,
@@ -118,7 +121,7 @@ export function useUpdateNotificationSettingsMutation() {
 
 export function useSaveEntryMutation() {
   const queryClient = useQueryClient()
-  return useMutation({ mutationFn: saveEntry, onSuccess: (entry) => {
+  return useMutation({ mutationFn: saveEntry, meta: { suppressToast: true }, onSuccess: (entry) => {
     queryClient.invalidateQueries({ queryKey: ['stats'] })
     queryClient.invalidateQueries({ queryKey: ['entries', 'me'] })
     queryClient.invalidateQueries({ queryKey: ['entries', 'summary'] })
@@ -471,6 +474,7 @@ export const useActivePromptQuery = (enabled = true) =>
 export const useAnnouncementsInboxQuery = (enabled = true) =>
   useQuery({
     queryKey: queryKeys.announcementsInbox,
+    meta: { suppressToast: true },
     queryFn: getAnnouncementsInbox,
     enabled,
     staleTime: STALE_TIMES.STANDARD,
@@ -480,11 +484,12 @@ export const useUnreadAnnouncementsQuery = (enabled = true) =>
   useQuery({ queryKey: queryKeys.unreadAnnouncements, queryFn: getUnreadAnnouncements, enabled, staleTime: STALE_TIMES.STANDARD })
 
 export const useAdminAnnouncementsQuery = (enabled = true) =>
-  useQuery({ queryKey: queryKeys.adminAnnouncements, queryFn: getAdminAnnouncements, enabled, staleTime: STALE_TIMES.REALTIME })
+  useQuery({ queryKey: queryKeys.adminAnnouncements, meta: { suppressToast: true }, queryFn: getAdminAnnouncements, enabled, staleTime: STALE_TIMES.REALTIME })
 
 export const useAdminAnnouncementStatsQuery = (id, enabled = true) =>
   useQuery({
     queryKey: queryKeys.announcementStats(id),
+    meta: { suppressToast: true },
     queryFn: () => getAdminAnnouncementStats(id),
     enabled: Boolean(id) && enabled,
     staleTime: STALE_TIMES.REALTIME,
@@ -530,6 +535,7 @@ export function useCreateAnnouncementMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createAdminAnnouncement,
+    meta: { suppressToast: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.adminAnnouncements })
     },
@@ -599,6 +605,7 @@ export function useDeleteAnnouncementMutation() {
 export const useBlockedUsersQuery = (enabled = true) =>
   useQuery({
     queryKey: queryKeys.blockedUsers,
+    meta: { suppressToast: true },
     queryFn: getBlockedUsers,
     enabled,
     staleTime: STALE_TIMES.DYNAMIC,
@@ -637,6 +644,7 @@ export function useVerifyEmailMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: verifyEmail,
+    meta: { suppressToast: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.session })
       queryClient.invalidateQueries({ queryKey: queryKeys.profile })
@@ -654,6 +662,7 @@ export function useAdminReportsQuery(status, enabled = true) {
   return useQuery({
     queryKey: queryKeys.adminReports(status),
     queryFn: () => getAdminReports(status),
+    meta: { suppressToast: true },
     enabled,
     staleTime: STALE_TIMES.DYNAMIC,
   })
@@ -684,6 +693,7 @@ export function useDeleteAdminReportedContentMutation() {
 
 export const useEntrySearchQuery = (filters) => useInfiniteQuery({
   queryKey: ['entries', 'me', 'search', filters],
+  meta: { suppressToast: true },
   queryFn: ({ pageParam, signal }) => searchEntries(filters, pageParam, signal),
   initialPageParam: undefined,
   getNextPageParam: (page) => page.next_cursor || undefined,
@@ -691,6 +701,7 @@ export const useEntrySearchQuery = (filters) => useInfiniteQuery({
 })
 export const useEntrySearchTagsQuery = () => useQuery({
   queryKey: ['entries', 'me', 'tags'],
+  meta: { suppressToast: true },
   queryFn: getEntrySearchTags,
   staleTime: STALE_TIMES.DYNAMIC,
 })

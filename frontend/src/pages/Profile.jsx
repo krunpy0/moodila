@@ -1,3 +1,5 @@
+import ErrorNotice from '../components/ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -59,7 +61,7 @@ export default function Profile() {
       notify(t("profile.exportSuccess"));
     } catch (err) {
       haptics.error();
-      notify(err?.message || t("common.error"), "error");
+      notify(errorMessage(err, t), "error");
     } finally {
       setIsExporting(false);
     }
@@ -203,8 +205,8 @@ export default function Profile() {
       haptics.success();
     } catch (error) {
       haptics.error();
-      setAvatarStatus(error.message);
-      notify(error.message, "error");
+      setAvatarStatus(errorMessage(error, t));
+      notify(errorMessage(error, t), "error");
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -242,9 +244,7 @@ export default function Profile() {
         <div className="px-container-margin pt-sm">
           {profileQuery.isLoading && <ProfileSkeleton />}
           {profileQuery.error && (
-            <p role="alert" className="text-center text-body-sm text-error">
-              {profileQuery.error.message}
-            </p>
+            <ErrorNotice error={profileQuery.error} onRetry={() => profileQuery.refetch()} retrying={profileQuery.isFetching} />
           )}
           {user && (
             <>
@@ -355,7 +355,7 @@ export default function Profile() {
                   </div>
                   {update.error && (
                     <p role="alert" className="text-body-sm text-error">
-                      {update.error.message}
+                      {errorMessage(update.error, t)}
                     </p>
                   )}
                 </form>

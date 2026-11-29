@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useEffect, useRef, useState } from "react";
 import { useEditCommentMutation } from "../api/queries";
 import { useLanguage } from "../context/LanguageContext";
@@ -42,7 +43,7 @@ export default function CommentCard({ comment, entryId, isOwn, canAct, avatar, d
     if (!draft.trim() || editMutation.isPending) return;
     editMutation.mutate({ entryId, commentId: comment.id, text: draft.trim() }, {
       onSuccess: () => setEditing(false),
-      onError: (err) => notify(err.message, "error"),
+      onError: (err) => notify(errorMessage(err, t), "error"),
     });
   };
   const menuItemClass = "flex min-h-11 w-full items-center gap-sm rounded-xl px-sm text-left text-body-sm hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";

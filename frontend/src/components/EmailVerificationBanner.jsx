@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState } from 'react'
 import { useProfileQuery, useResendVerificationMutation } from '../api/queries'
 import { useLanguage } from '../context/LanguageContext'
@@ -7,7 +8,7 @@ import { haptics } from '../utils/haptics'
 export default function EmailVerificationBanner() {
   const profileQuery = useProfileQuery()
   const resendMutation = useResendVerificationMutation()
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const { notify } = useNotifications()
   const [dismissed, setDismissed] = useState(false)
 
@@ -27,7 +28,7 @@ export default function EmailVerificationBanner() {
       },
       onError: (err) => {
         haptics.error()
-        notify(err?.message || (isRu ? 'Ошибка при отправке' : 'Failed to send email'), 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }

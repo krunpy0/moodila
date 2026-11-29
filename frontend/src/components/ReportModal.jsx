@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useReportContentMutation } from '../api/queries'
@@ -18,7 +19,7 @@ export default function ReportModal({ isOpen, onClose, reportedUserId, entityTyp
   const [details, setDetails] = useState('')
   const reportMutation = useReportContentMutation()
   const { notify } = useNotifications()
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const modalRef = useRef(null)
 
   useModalKeyboard(onClose, isOpen, modalRef)
@@ -47,7 +48,7 @@ export default function ReportModal({ isOpen, onClose, reportedUserId, entityTyp
         },
         onError: (err) => {
           haptics.error()
-          notify(err?.message || (isRu ? 'Ошибка при отправке' : 'Submission error'), 'error')
+          notify(errorMessage(err, t), 'error')
         },
       }
     )

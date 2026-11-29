@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState, useRef } from "react";
 import { requestAccountDeletion } from "../api/auth";
 import { useLanguage } from "../context/LanguageContext";
@@ -44,7 +45,7 @@ export default function DeleteAccountModal({ isOpen, onClose }) {
       setSuccessMessage(response.message || t('common.success'));
     } catch (err) {
       haptics.error();
-      setError(err.message || t('common.error'));
+      setError(errorMessage(err, t));
     } finally {
       setIsPending(false);
     }

@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -23,6 +24,7 @@ export default function Auth() {
   const sessionQuery = useSessionQuery(true);
 
   const authMutation = useMutation({
+    meta: { suppressToast: true },
     mutationFn: (data) => (mode === "login" ? login(data) : register(data)),
     onSuccess: (data) => {
       if (data?.user) {
@@ -31,7 +33,7 @@ export default function Auth() {
       queryClient.invalidateQueries({ queryKey: queryKeys.session });
       navigate("/home", { replace: true });
     },
-    onError: (requestError) => setError(requestError.message),
+    onError: (requestError) => setError(errorMessage(requestError, t)),
   });
 
   if (sessionQuery.data && !sessionQuery.isError)

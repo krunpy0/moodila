@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState } from "react";
 import { useParams, useNavigate, Link, Navigate } from "react-router-dom";
 import { useFriendProfileQuery, useProfileQuery, useBlockUserMutation } from "../api/queries";
@@ -43,7 +44,7 @@ export default function FriendProfile() {
         },
         onError: (err) => {
           haptics.error();
-          notify(err?.message || (isRu ? "Ошибка" : "Error"), "error");
+          notify(errorMessage(err, t), "error");
         },
       });
     }
@@ -142,9 +143,7 @@ export default function FriendProfile() {
                 lock
               </span>
               <p role="alert" className="text-body-md text-on-surface">
-                {profileQuery.error.status === 403
-                  ? t("common.error")
-                  : profileQuery.error.message || t("common.error")}
+                {errorMessage(profileQuery.error, t)}
               </p>
               <button
                 type="button"

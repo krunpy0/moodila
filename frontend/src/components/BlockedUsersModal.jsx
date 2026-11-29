@@ -1,3 +1,5 @@
+import ErrorNotice from './ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlockedUsersQuery, useUnblockUserMutation } from '../api/queries'
@@ -7,10 +9,10 @@ import { useModalKeyboard } from '../hooks/useModalKeyboard'
 import { haptics } from '../utils/haptics'
 
 export default function BlockedUsersModal({ isOpen, onClose }) {
-  const { data: blockedUsers = [], isLoading } = useBlockedUsersQuery(isOpen)
+  const { data: blockedUsers = [], isLoading, error, refetch, isFetching } = useBlockedUsersQuery(isOpen)
   const unblockMutation = useUnblockUserMutation()
   const { notify } = useNotifications()
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const modalRef = useRef(null)
 
   useModalKeyboard(onClose, isOpen, modalRef)
@@ -28,7 +30,7 @@ export default function BlockedUsersModal({ isOpen, onClose }) {
       },
       onError: (err) => {
         haptics.error()
-        notify(err?.message || (isRu ? 'Ошибка' : 'Error'), 'error')
+        notify(errorMessage(err, t), 'error')
       },
     })
   }
@@ -63,6 +65,8 @@ export default function BlockedUsersModal({ isOpen, onClose }) {
             <div className="py-8 text-center text-on-surface-variant text-body-sm">
               {isRu ? 'Загрузка...' : 'Loading...'}
             </div>
+          ) : error ? (
+            <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
           ) : blockedUsers.length === 0 ? (
             <div className="py-8 text-center text-on-surface-variant text-body-sm">
               {isRu ? 'Список заблокированных пуст' : 'No blocked users'}

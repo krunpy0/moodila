@@ -1,3 +1,5 @@
+import ErrorNotice from '../components/ErrorNotice'
+import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -38,6 +40,7 @@ export default function AddEntry() {
 
   useModalKeyboard(() => setShowDeleteModal(false), showDeleteModal, deleteModalRef)
   const entryQuery = useEntryQuery(date, !futureDate)
+  const entryLoadFailed = !entryQuery.data && entryQuery.isError && entryQuery.error.status !== 404
   const friendDefaultsQuery = useFriendVisibilityDefaultsQuery(!futureDate)
   const saveMutation = useSaveEntryMutation()
   const visibilityMutation = useUpdateEntryVisibilityMutation()
@@ -82,7 +85,7 @@ export default function AddEntry() {
       haptics.success()
     } catch (error) {
       haptics.error()
-      const message = error.code === 'image_too_large' ? t('addEntry.photoDimensionsTooLarge') : error.message
+      const message = errorMessage(error, t)
       setStatus(message)
       notify(message, 'error')
     } finally {
@@ -117,7 +120,7 @@ export default function AddEntry() {
 
   useEffect(() => {
     if (futureDate) {
-      setStatus(t('common.error'))
+      setStatus(t('errors.futureEntry'))
       return
     }
     if (entryQuery.data) {
@@ -132,9 +135,7 @@ export default function AddEntry() {
       }
       setFriendOverridesMap(map)
       setStatus('')
-    } else if (entryQuery.isError && entryQuery.error.status !== 404) {
-      setStatus(entryQuery.error.message)
-    } else if (!entryQuery.isLoading) {
+    } else if (!entryLoadFailed && !entryQuery.isLoading) {
       setForm((prev) => ({
         ...prev,
         date,
@@ -143,7 +144,7 @@ export default function AddEntry() {
       }))
       setFriendOverridesMap({})
     }
-  }, [date, userId, futureDate, entryQuery.data, entryQuery.isError, entryQuery.isLoading, entryQuery.error, t])
+  }, [date, userId, futureDate, entryQuery.data, entryLoadFailed, entryQuery.isLoading, t])
 
   const friendsList = friendDefaultsQuery.data || []
 
@@ -197,7 +198,7 @@ export default function AddEntry() {
   const startRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       haptics.error()
-      notify('Microphone access is not supported in your browser.', 'error')
+      notify(t('errors.microphoneUnsupported'), 'error')
       return
     }
     try {
@@ -244,7 +245,7 @@ export default function AddEntry() {
     } catch (err) {
       haptics.error()
       console.error('Microphone error:', err)
-      notify('Could not access microphone.', 'error')
+      notify(t('errors.microphone'), 'error')
     }
   }
 
@@ -268,7 +269,7 @@ export default function AddEntry() {
     event.preventDefault()
     if (futureDate) {
       haptics.error()
-      notify('Future entries are not available.', 'error')
+      notify(t('errors.futureEntry'), 'error')
       return
     }
     if (!form.mood) {
@@ -300,8 +301,8 @@ export default function AddEntry() {
         payload.audio_duration = audioDuration || 1
       } catch (err) {
         haptics.error()
-        setStatus(err.message)
-        notify(err.message, 'error')
+        setStatus(errorMessage(err, t))
+        notify(errorMessage(err, t), 'error')
         return
       }
     }
@@ -316,7 +317,7 @@ export default function AddEntry() {
       },
       onError: (error) => {
         haptics.error()
-        setStatus(error.message)
+        setStatus(errorMessage(error, t))
       },
     })
   }
@@ -600,7 +601,7 @@ export default function AddEntry() {
               if (entryQuery.data?.id) {
                 visibilityMutation.mutate({ entryId: entryQuery.data.id, isHidden: nextHidden }, {
                   onSuccess: () => notify(nextHidden ? t('common.hiddenFromFriends') : t('common.success')),
-                  onError: (err) => notify(err.message, 'error'),
+                  onError: (err) => notify(errorMessage(err, t), 'error'),
                 })
               }
             }}
@@ -725,6 +726,9 @@ export default function AddEntry() {
         )}
 
 
+        {entryLoadFailed && <ErrorNotice error={entryQuery.error} onRetry={() => entryQuery.refetch()} retrying={entryQuery.isFetching} />}
+
+
         {status && (
           <p
             role="status"
@@ -802,7 +806,7 @@ export default function AddEntry() {
                       },
                       onError: (err) => {
                         haptics.error()
-                        notify(err.message, 'error')
+                        notify(errorMessage(err, t), 'error')
                         setShowDeleteModal(false)
                       },
                     })

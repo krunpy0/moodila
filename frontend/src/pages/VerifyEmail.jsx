@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useEffect, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useVerifyEmailMutation } from '../api/queries'
@@ -10,18 +11,18 @@ export default function VerifyEmail() {
   const [params] = useSearchParams()
   const token = params.get('token')
   const navigate = useNavigate()
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const { notify } = useNotifications()
   const verifyMutation = useVerifyEmailMutation()
   const [status, setStatus] = useState('verifying') // 'verifying', 'success', 'error'
-  const [errorMessage, setErrorMessage] = useState('')
+  const [verificationError, setErrorMessage] = useState('')
 
   const isRu = language === 'ru'
 
   useEffect(() => {
     if (!token) {
       setStatus('error')
-      setErrorMessage(isRu ? 'Токен подтверждения не найден в ссылке' : 'Verification token is missing')
+      setErrorMessage(t('errors.emailLink'))
       return
     }
 
@@ -34,7 +35,7 @@ export default function VerifyEmail() {
       onError: (err) => {
         haptics.error()
         setStatus('error')
-        setErrorMessage(err?.message || (isRu ? 'Ссылка недействительна или устарела' : 'Invalid or expired link'))
+        setErrorMessage(errorMessage(err, t))
       },
     })
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -90,7 +91,7 @@ export default function VerifyEmail() {
               {isRu ? 'Ошибка подтверждения' : 'Verification Failed'}
             </h1>
             <p className="text-body-sm text-error">
-              {errorMessage}
+              {verificationError}
             </p>
             <div className="space-y-2 pt-2">
               <button

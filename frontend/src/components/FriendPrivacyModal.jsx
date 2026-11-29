@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useRef } from "react";
 import { useFriendVisibilityDefaultsQuery, useSetFriendVisibilityDefaultMutation } from "../api/queries";
 import { useLanguage } from "../context/LanguageContext";
@@ -28,7 +29,7 @@ export default function FriendPrivacyModal({ isOpen, onClose }) {
         },
         onError: (err) => {
           haptics.error();
-          notify(err.message || t('common.error'), 'error');
+          notify(errorMessage(err, t), 'error');
         },
       }
     );
@@ -88,7 +89,7 @@ export default function FriendPrivacyModal({ isOpen, onClose }) {
             <FriendPrivacySkeleton />
           ) : error ? (
             <div className="rounded-xl bg-error-container p-sm text-body-sm text-on-error-container">
-              {error.message || t('common.error')}
+              {errorMessage(error, t)}
             </div>
           ) : friends.length === 0 ? (
             <div className="rounded-2xl bg-surface-container-low p-md text-center text-body-sm text-on-surface-variant">

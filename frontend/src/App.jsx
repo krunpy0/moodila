@@ -1,3 +1,4 @@
+import ErrorNotice from './components/ErrorNotice'
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -175,9 +176,14 @@ export default function App() {
 }
 
 function RequireAuth({ children }) {
-  const { isLoading, isError } = useSessionQuery(true);
-  if (isError) {
-    return <Navigate to="/login" replace />;
+  const { isLoading, error, refetch, isFetching } = useSessionQuery(true);
+  if (error?.status === 401) return <Navigate to="/login" replace />;
+  if (error) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md items-center px-container-margin">
+        <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
+      </main>
+    );
   }
   if (isLoading) {
     return <SplashScreen />;

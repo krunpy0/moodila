@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorFeedback'
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStatsQuery } from "../api/queries";
@@ -49,7 +50,7 @@ export default function Stats() {
           </div>
         </header>
         {isLoading ? <StatsSkeleton /> : isError ? <div role="alert" className="stats-empty">
-          <p className="text-error">{error?.message || t("common.error")}</p>
+          <p className="text-error">{errorMessage(error, t)}</p>
           <button type="button" className="stats-link" onClick={() => refetch()}>{t("stats.retry")}</button>
         </div> : <>
           <section className="stats-dynamics" aria-labelledby="stats-dynamics-title">
