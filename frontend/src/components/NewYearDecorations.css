@@ -30,7 +30,29 @@
   background-size: 137px 211px, 191px 263px, 229px 307px;
   opacity: .38;
 }
-.winter-background svg { position: absolute; }
+.winter-background svg {
+  position: absolute;
+  top: var(--flake-top);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .winter-background {
+    overflow: hidden;
+  }
+
+  .winter-background svg {
+    top: -24px;
+    animation: winter-snowfall var(--fall-duration) linear var(--fall-delay) infinite;
+  }
+}
+
+@keyframes winter-snowfall {
+  from { transform: translate(0, 0) rotate(-12deg); }
+  35% { transform: translate(10px, 35vh) rotate(10deg); }
+  70% { transform: translate(-8px, 70vh) rotate(-6deg); }
+  to { transform: translate(6px, calc(100vh + 24px)) rotate(14deg); }
+}
+
 :root[data-theme^="new-year-"] .winter-snow { position: relative; }
 :root[data-theme^="new-year-"] :is(.winter-snow, .winter-nav)::before {
   content: "";
