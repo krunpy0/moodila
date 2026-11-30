@@ -147,6 +147,7 @@ export default function ThemePickerModal({ isOpen, onClose }) {
           {filteredThemes.map((item) => {
             const isSelected = item.id === currentThemeId
             const familyInfo = THEME_FAMILIES[item.family]
+            const isSeasonal = Boolean(item.seasonal || familyInfo?.seasonal)
             const displayName = isRu ? item.nameRu : item.nameEn
             const description = isRu ? familyInfo?.descRu : familyInfo?.descEn
             const isDark = item.mode === 'dark'
@@ -167,7 +168,9 @@ export default function ThemePickerModal({ isOpen, onClose }) {
                 className={`group relative flex flex-col rounded-2xl border p-3.5 transition-all duration-normal text-left cursor-pointer outline-none select-none min-w-0 ${
                   isSelected
                     ? 'border-primary bg-primary-container/20 ring-2 ring-primary/40 shadow-card'
-                    : 'border-outline-variant/35 bg-surface-container-low hover:border-outline-variant/70 hover:bg-surface-container hover:shadow-subtle'
+                    : isSeasonal
+                      ? 'border-tertiary/70 bg-tertiary-container/10 ring-1 ring-tertiary/30 hover:border-tertiary hover:bg-tertiary-container/20 hover:shadow-subtle'
+                      : 'border-outline-variant/35 bg-surface-container-low hover:border-outline-variant/70 hover:bg-surface-container hover:shadow-subtle'
                 } focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest`}
               >
                 {/* Visual Palette Preview Mockup */}
@@ -296,6 +299,14 @@ export default function ThemePickerModal({ isOpen, onClose }) {
                             : t('themes.lightBadge', 'Светлая')}
                         </span>
                       </span>
+                      {isSeasonal && (
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide shrink-0 bg-tertiary-container text-on-tertiary-container">
+                          <span className="material-symbols-outlined text-[11px] shrink-0">
+                            auto_awesome
+                          </span>
+                          <span>{t('themes.seasonalBadge', isRu ? 'Сезонная' : 'Seasonal')}</span>
+                        </span>
+                      )}
                     </div>
                     {description && (
                       <p className="text-[12px] text-on-surface-variant line-clamp-2 mt-0.5 leading-snug break-words">

@@ -8,7 +8,7 @@ import {
   applyThemeToDOM,
   isThemeFamilyAvailable,
   isThemeAvailable,
-  getFallbackTheme,
+  resolveSeasonalThemeUpdate,
 } from '../utils/themes'
 import ThemePickerModal from '../components/ThemePickerModal'
 
@@ -115,8 +115,32 @@ export function ThemeProvider({ children, persist = true }) {
       // Storage quota fallback
     }
 
-    // Gracefully revert any active theme whose season has ended
-    setThemeState((current) => getFallbackTheme(current, nextActive))
+    let alreadyApplied = []
+    try {
+      const storedApplied = localStorage.getItem('moodshare_auto_applied_seasons')
+      if (storedApplied) {
+        const parsed = JSON.parse(storedApplied)
+        if (Array.isArray(parsed)) alreadyApplied = parsed
+      }
+    } catch {
+      // Storage fallback
+    }
+
+    const { appliedSeasons } = resolveSeasonalThemeUpdate(
+      DEFAULT_THEME_ID,
+      nextActive,
+      alreadyApplied
+    )
+    try {
+      localStorage.setItem('moodshare_auto_applied_seasons', JSON.stringify(appliedSeasons))
+    } catch {
+      // Storage quota fallback
+    }
+
+    // Gracefully revert any active theme whose season has ended, or auto-apply newly started season once
+    setThemeState(
+      (current) => resolveSeasonalThemeUpdate(current, nextActive, alreadyApplied).theme
+    )
 
     if (!nextActive.includes('halloween')) {
       setIsHalloween(false)

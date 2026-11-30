@@ -568,9 +568,14 @@ export function isThemeAvailable(themeId, activeSeasonalThemes = []) {
 
 /**
  * Returns the list of themes currently available to the user.
+ * Classic themes come first, followed by active seasonal themes, then all other permanent themes.
  */
 export function getAvailableThemes(activeSeasonalThemes = []) {
-  return THEMES.filter((t) => isThemeFamilyAvailable(t.family, activeSeasonalThemes))
+  const available = THEMES.filter((t) => isThemeFamilyAvailable(t.family, activeSeasonalThemes))
+  const classic = available.filter((t) => t.family === 'classic')
+  const seasonal = available.filter((t) => isThemeFamilySeasonal(t.family))
+  const other = available.filter((t) => t.family !== 'classic' && !isThemeFamilySeasonal(t.family))
+  return [...classic, ...seasonal, ...other]
 }
 
 /**
@@ -582,5 +587,40 @@ export function getFallbackTheme(currentThemeId, activeSeasonalThemes = []) {
     return currentThemeId
   }
   return isDarkTheme(currentThemeId) ? 'dark' : 'light'
+}
+
+/**
+ * Resolves the next theme and updated list of auto-applied seasonal families
+ * when server seasonal features are received.
+ * Auto-applies an active seasonal theme once per season start (preserving light/dark mode),
+ * and prunes ended seasons so they can auto-apply again next year.
+ */
+export function resolveSeasonalThemeUpdate(
+  currentThemeId,
+  activeSeasonalThemes = [],
+  alreadyAppliedSeasons = []
+) {
+  const active = Array.isArray(activeSeasonalThemes) ? activeSeasonalThemes : []
+  const applied = Array.isArray(alreadyAppliedSeasons) ? alreadyAppliedSeasons : []
+
+  const fallbackTheme = getFallbackTheme(currentThemeId, active)
+  const unappliedSeason = active.find((family) => !applied.includes(family))
+
+  if (!unappliedSeason) {
+    return {
+      theme: fallbackTheme,
+      appliedSeasons: applied.filter((family) => active.includes(family)),
+    }
+  }
+
+  const targetMode = isDarkTheme(fallbackTheme) ? 'dark' : 'light'
+  const seasonalMatch = THEMES.find(
+    (t) => t.family === unappliedSeason && t.mode === targetMode
+  )
+
+  return {
+    theme: seasonalMatch ? seasonalMatch.id : fallbackTheme,
+    appliedSeasons: [...active],
+  }
 }
 
