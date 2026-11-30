@@ -13,6 +13,7 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
     { id: "demo-friend-1", username: "mira", display_name: language === "ru" ? "Мира" : "Mira", hide_by_default: false },
     { id: "demo-friend-2", username: "leo", display_name: language === "ru" ? "Лёва" : "Leo", hide_by_default: false },
   ];
+  const supportPreferences = ["listen", "advice", "", "no_discussion", "reach_out", ""];
   const feed = friends.flatMap((friend, friendIndex) => Array.from({ length: 3 }, (_, index) => {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - index);
     const key = dateKey(date);
@@ -27,14 +28,36 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
       ["A quiet evening at home", "Made dinner, put on an old film, and let myself have nowhere else to be."],
     ];
     const [title, text] = (language === "ru" ? russianPosts : englishPosts)[(index + friendIndex) % 3];
+    const slot = friendIndex * 3 + index;
+    const reactions = slot === 0
+      ? [{ reaction: "❤️", count: 2 }, { reaction: "👏", count: 1 }]
+      : slot === 1
+        ? [{ reaction: "🔥", count: 1 }]
+        : [];
+    const myReactions = slot === 0 ? ["❤️"] : [];
     return {
       id: `demo-feed-${friendIndex}-${key}`, user_id: friend.id, date: key,
       created_at: new Date(date.getTime() - (friendIndex + 1) * 3600000).toISOString(),
       mood: [4, 5, 3][(index + friendIndex) % 3], tags: ["Calm", "Friends"],
+      support_preference: supportPreferences[slot],
       text: `${title}. ${text}`, is_hidden: false, photo_url: null, audio_url: null,
-      author: friend, reactions: [], my_reactions: [], like_count: 0, comment_count: 0,
+      author: friend,
+      reactions,
+      my_reactions: myReactions,
+      like_count: reactions.reduce((sum, item) => sum + item.count, 0),
+      comment_count: slot === 0 ? 1 : 0,
     };
   }));
+  const commentsByEntry = new Map([
+    [feed[0].id, [{
+      id: "demo-comment-1",
+      entry_id: feed[0].id,
+      user_id: friends[1].id,
+      author: friends[1],
+      text: language === "ru" ? "Рад, что утро задалось. Заходи вечером на чай!" : "Glad the morning started calm. Drop by for tea later!",
+      created_at: new Date(now.getTime() - 1800000).toISOString(),
+    }]],
+  ]);
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   return async (input, options = {}) => {
     const url = new URL(typeof input === "string" ? input : input.url, "https://demo.invalid");
@@ -45,6 +68,39 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
     if (path === "/auth/session") return json({ user_id: user.id, user });
     if (path === "/users/me") return json({ user, entry_count: entries.size, friends, recent_entries: [...entries.values()].slice(0, 5) });
     if (path === "/feed") return json({ items: feed, next_cursor: null });
+    const likeMatch = path.match(/^\/feed\/([^/]+)\/like$/);
+    if (likeMatch && method === "POST") {
+      const entry = feed.find(item => item.id === decodeURIComponent(likeMatch[1]));
+      if (!entry) return json({ error: "No entry" }, 404);
+      const reaction = body.reaction || "❤️";
+      const had = entry.my_reactions.includes(reaction);
+      entry.my_reactions = had ? entry.my_reactions.filter(r => r !== reaction) : [...entry.my_reactions, reaction];
+      const existing = entry.reactions.find(r => r.reaction === reaction);
+      if (had && existing) {
+        existing.count = Math.max(0, existing.count - 1);
+        entry.reactions = entry.reactions.filter(r => r.count > 0);
+      } else if (!had) {
+        if (existing) existing.count += 1;
+        else entry.reactions = [...entry.reactions, { reaction, count: 1 }];
+      }
+      entry.like_count = entry.reactions.reduce((sum, item) => sum + item.count, 0);
+      return json({ reactions: entry.reactions, my_reactions: entry.my_reactions, like_count: entry.like_count });
+    }
+    const commentsMatch = path.match(/^\/feed\/([^/]+)\/comments$/);
+    if (commentsMatch) {
+      const entryId = decodeURIComponent(commentsMatch[1]);
+      const entry = feed.find(item => item.id === entryId);
+      if (!entry) return json({ error: "No entry" }, 404);
+      if (method === "GET") return json(commentsByEntry.get(entryId) || []);
+      if (method === "POST") {
+        if (entry.support_preference === "no_discussion") return json({ error: "Comments are closed", code: "comments_closed" }, 403);
+        const created = { id: `demo-comment-${Date.now()}`, entry_id: entryId, user_id: user.id, author: user, text: String(body.text || "").trim(), created_at: new Date().toISOString() };
+        const list = [...(commentsByEntry.get(entryId) || []), created];
+        commentsByEntry.set(entryId, list);
+        entry.comment_count = list.length;
+        return json(created, 201);
+      }
+    }
     if (path === "/friends" || path === "/friends/visibility-defaults") return json(friends);
     if (path === "/notifications/unread-count") return json({ unread_count: 0 });
     if (path === "/announcements/active-prompt") return json(null);

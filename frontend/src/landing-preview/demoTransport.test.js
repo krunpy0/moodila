@@ -49,6 +49,22 @@ test("feed and profile show the demo friends and their natural posts", async () 
   assert.equal(profile.recent_entries.length, 5);
 });
 
+test("feed demo supports support_preference, reactions, and comments", async () => {
+  const fetch = createDemoFetch(options);
+  const feed = await (await fetch("/feed?limit=10")).json();
+  assert.equal(feed.items[0].support_preference, "listen");
+  const reacted = await (await fetch(`/feed/${feed.items[0].id}/like`, { method: "POST", body: JSON.stringify({ reaction: "👏" }) })).json();
+  assert.ok(reacted.my_reactions.includes("👏"));
+  const comments = await (await fetch(`/feed/${feed.items[0].id}/comments`)).json();
+  assert.equal(comments.length, 1);
+  const added = await fetch(`/feed/${feed.items[0].id}/comments`, { method: "POST", body: JSON.stringify({ text: "Держу кулачки!" }) });
+  assert.equal(added.status, 201);
+  const lockedEntry = feed.items.find((entry) => entry.support_preference === "no_discussion");
+  assert.ok(lockedEntry);
+  const blocked = await fetch(`/feed/${lockedEntry.id}/comments`, { method: "POST", body: JSON.stringify({ text: "Привет" }) });
+  assert.equal(blocked.status, 403);
+});
+
 test("journal search uses literal text, dates, multiple filters and media", async () => {
   const fetch = createDemoFetch(options);
   await fetch('/entries', { method: 'POST', body: JSON.stringify({ date: '2026-11-06', mood: 5, text: 'ЭКЗАМЁН 100%', tags: ['Calm', 'Свой'], photo_url: 'demo.jpg', audio_url: 'voice.webm', is_hidden: true }) });

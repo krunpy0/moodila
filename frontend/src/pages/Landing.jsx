@@ -53,7 +53,7 @@ export default function Landing() {
             <div className="lp-hero-actions"><StartLink>{copy.start}</StartLink><a className="lp-text-link" href="#journal">{copy.see}<Icon name="down" /></a></div>
             <p className="lp-hero-note"><span className="lp-tiny-flower" aria-hidden="true"><Icon name="book" /></span>{copy.note}</p>
           </div>
-          <figure className="lp-journal-stage"><LandingAppPreview title={copy.homePreview} /><figcaption>{copy.demo}</figcaption></figure>
+          <figure className="lp-journal-stage"><LandingAppPreview screen="feed" title={copy.feedPreview} /><figcaption>{copy.demo}</figcaption></figure>
         </section>
 
         <section className="lp-introduction lp-container lp-section" id="journal" aria-labelledby="journal-title">
@@ -73,12 +73,12 @@ export default function Landing() {
 
         <section className="lp-device lp-container" aria-labelledby="device-title"><div><h2 id="device-title">{copy.deviceTitle}</h2><p>{copy.deviceBody}</p><Link className="lp-text-link" to="/login">{copy.deviceLink}<Icon name="arrow" /></Link></div></section>
 
-        <section className="lp-faq lp-container lp-section" id="questions" aria-labelledby="questions-title"><div className="lp-section-copy"><h2 id="questions-title">{copy.faqTitle}</h2><p>{copy.note}</p></div><div className="lp-questions">{copy.faqs.map(([question, answer]) => <details key={question}><summary>{question}<Icon name="down" /></summary><p>{answer}</p></details>)}</div></section>
+        <section className="lp-faq lp-container lp-section" id="questions" aria-labelledby="questions-title"><div className="lp-section-copy"><h2 id="questions-title">{copy.faqTitle}</h2></div><div className="lp-questions">{copy.faqs.map(([question, answer]) => <details key={question}><summary>{question}<Icon name="down" /></summary><p>{answer}</p></details>)}</div></section>
 
         <section className="lp-close lp-container" aria-labelledby="close-title"><div className="lp-close-faces" aria-hidden="true"><MoodFace value={2} className="lp-mood-meh" /><MoodFace value={3} className="lp-mood-good" /><MoodFace value={4} className="lp-mood-rad" /></div><h2 id="close-title">{copy.closeTitle}</h2><p>{copy.closeBody}</p><StartLink>{copy.start}</StartLink></section>
       </main>
 
-      <footer className="lp-footer lp-container"><a className="lp-brand" href="#landing-top"><img src="/favicon.png" width="28" height="28" alt="" /><span>Moodila<span className="lp-brand-dot">.</span></span></a><p>{copy.footer}</p><a className="lp-text-link" href="#landing-top">{copy.top}<Icon name="arrow" /></a><small>© {new Date().getFullYear()} {copy.footerRights}</small></footer>
+      <footer className="lp-footer lp-container"><a className="lp-brand" href="#landing-top"><img src="/favicon.png" width="28" height="28" alt="" /><span>Moodila<span className="lp-brand-dot">.</span></span></a><a className="lp-text-link" href="#landing-top">{copy.top}<Icon name="arrow" /></a><small>© {new Date().getFullYear()} {copy.footerRights}</small></footer>
     </div>
   );
 }

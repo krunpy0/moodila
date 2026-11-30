@@ -14,7 +14,7 @@ import Profile from "../pages/Profile";
 
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen");
-const start = screen === "calendar" ? "/calendar" : screen === "privacy" ? "/entries/new" : "/home";
+const start = screen === "calendar" ? "/calendar" : screen === "privacy" ? "/entries/new" : screen === "feed" ? "/feed" : "/home";
 
 function PreviewBridge() {
   const { setTheme } = useTheme();

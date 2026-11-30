@@ -18,5 +18,5 @@ export default function LandingAppPreview({ screen = "home", title }) {
     window.addEventListener("message", ready);
     return () => window.removeEventListener("message", ready);
   }, [synchronize]);
-  return <iframe ref={frame} src={src} title={title} className={`lp-app-preview lp-app-preview-${screen}`} loading={screen === "home" ? "eager" : "lazy"} sandbox="allow-scripts allow-same-origin" allow="camera 'none'; microphone 'none'; geolocation 'none'" onLoad={synchronize} />;
+  return <iframe ref={frame} src={src} title={title} className={`lp-app-preview lp-app-preview-${screen}`} loading={screen === "home" || screen === "feed" ? "eager" : "lazy"} sandbox="allow-scripts allow-same-origin" allow="camera 'none'; microphone 'none'; geolocation 'none'" onLoad={synchronize} />;
 }
