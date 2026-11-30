@@ -1,4 +1,95 @@
-/* Service Worker Push Notification Handler */
+/* Service Worker Push Notification Handler & Cache Cleanup */
+
+const LEGACY_PRIVATE_CACHE_NAMES = ['entries-api-cache'];
+
+async function cleanupWorkboxExpirationMetadata(cacheNames) {
+  try {
+    if (typeof indexedDB === 'undefined') return;
+    if (typeof indexedDB.databases === 'function') {
+      const dbs = await indexedDB.databases();
+      if (!dbs.some((db) => db && db.name === 'workbox-expiration')) {
+        return;
+      }
+    }
+
+    await new Promise((resolve) => {
+      const req = indexedDB.open('workbox-expiration');
+      let createdNew = false;
+
+      req.onupgradeneeded = (event) => {
+        if (event.oldVersion === 0) {
+          createdNew = true;
+          try {
+            event.target.transaction.abort();
+          } catch (_) {}
+        }
+      };
+
+      req.onsuccess = (event) => {
+        const db = event.target.result;
+        if (createdNew || !db.objectStoreNames.contains('cache-entries')) {
+          db.close();
+          resolve();
+          return;
+        }
+        try {
+          const tx = db.transaction('cache-entries', 'readwrite');
+          const store = tx.objectStore('cache-entries');
+          const cursorReq = store.openCursor();
+          cursorReq.onsuccess = (cursorEvent) => {
+            const cursor = cursorEvent.target.result;
+            if (!cursor) return;
+            if (cursor.value && cacheNames.includes(cursor.value.cacheName)) {
+              cursor.delete();
+            }
+            cursor.continue();
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => {
+            db.close();
+            resolve();
+          };
+        } catch (_) {
+          db.close();
+          resolve();
+        }
+      };
+
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+    });
+  } catch (_) {}
+}
+
+async function cleanupLegacyPrivateCaches() {
+  try {
+    if ('caches' in self) {
+      const existingNames = await self.caches.keys();
+      const targets = existingNames.filter((name) =>
+        LEGACY_PRIVATE_CACHE_NAMES.some(
+          (prefix) => name === prefix || name.startsWith(prefix)
+        )
+      );
+      await Promise.all(
+        [...new Set([...LEGACY_PRIVATE_CACHE_NAMES, ...targets])].map((name) =>
+          self.caches.delete(name).catch(() => false)
+        )
+      );
+    }
+    await cleanupWorkboxExpirationMetadata(LEGACY_PRIVATE_CACHE_NAMES);
+  } catch (_) {}
+}
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(cleanupLegacyPrivateCaches());
+});
 
 function getCSRFFromIDB() {
   return new Promise((resolve) => {

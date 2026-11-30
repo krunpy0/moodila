@@ -67,7 +67,16 @@ export function useStatsQuery(period = 'month') {
     refetch: () => Promise.all([summary.refetch(), series.refetch()]),
   }
 }
-export const useFriendEntriesQuery = (friendId, month, enabled = true) => useQuery({ queryKey: queryKeys.friendEntries(friendId, month), meta: { suppressToast: true }, queryFn: () => getFriendEntriesByMonth(friendId, month), enabled: Boolean(friendId) && Boolean(month) && enabled, staleTime: STALE_TIMES.STABLE })
+export const useFriendEntriesQuery = (friendId, month, enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.friendEntries(friendId, month),
+    meta: { suppressToast: true },
+    queryFn: () => getFriendEntriesByMonth(friendId, month),
+    enabled: Boolean(friendId) && Boolean(month) && enabled,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
 export const useFriendsQuery = () => useQuery({ queryKey: queryKeys.friends, meta: { suppressToast: true }, queryFn: getFriends, staleTime: STALE_TIMES.STATIC })
 export const usePendingFriendsQuery = () => useQuery({ queryKey: queryKeys.pendingFriends, meta: { suppressToast: true }, queryFn: getPendingFriends, staleTime: STALE_TIMES.DYNAMIC })
 export const useFriendVisibilityDefaultsQuery = (enabled = true) =>
@@ -86,7 +95,16 @@ export const useInfiniteFeedQuery = (limit = 10, includeSelf = false) =>
 export const useCommentsQuery = (entryId, enabled = true) => useQuery({ queryKey: queryKeys.comments(entryId), queryFn: () => getComments(entryId), enabled: Boolean(entryId) && enabled, staleTime: STALE_TIMES.DYNAMIC, retry: false, meta: { ignore404: true, suppressToast: true } })
 export const useEntryReactionsQuery = (entryId, enabled = true) => useQuery({ queryKey: queryKeys.reactions(entryId), queryFn: () => getEntryReactions(entryId), enabled: Boolean(entryId) && enabled, staleTime: STALE_TIMES.DYNAMIC, retry: false, meta: { ignore404: true, suppressToast: true } })
 export const useProfileQuery = () => useQuery({ queryKey: queryKeys.profile, meta: { suppressToast: true }, queryFn: getMyProfile, staleTime: STALE_TIMES.STANDARD })
-export const useFriendProfileQuery = (friendId, enabled = true) => useQuery({ queryKey: queryKeys.friendProfile(friendId), meta: { suppressToast: true }, queryFn: () => getFriendProfile(friendId), enabled: Boolean(friendId) && enabled, staleTime: STALE_TIMES.STANDARD, retry: false })
+export const useFriendProfileQuery = (friendId, enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.friendProfile(friendId),
+    meta: { suppressToast: true },
+    queryFn: () => getFriendProfile(friendId),
+    enabled: Boolean(friendId) && enabled,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
 export const useUserSearchQuery = (query) =>
   useQuery({
     queryKey: ['users', 'search', query],
@@ -121,14 +139,23 @@ export function useUpdateNotificationSettingsMutation() {
 
 export function useSaveEntryMutation() {
   const queryClient = useQueryClient()
-  return useMutation({ mutationFn: saveEntry, meta: { suppressToast: true }, onSuccess: (entry) => {
-    queryClient.invalidateQueries({ queryKey: ['stats'] })
-    queryClient.invalidateQueries({ queryKey: ['entries', 'me'] })
-    queryClient.invalidateQueries({ queryKey: ['entries', 'summary'] })
-    queryClient.invalidateQueries({ queryKey: queryKeys.profile })
-    queryClient.invalidateQueries({ queryKey: ['feed'] })
-    queryClient.setQueryData(queryKeys.entry(entry.date), entry)
-  }})
+  return useMutation({
+    mutationFn: (entry) => {
+      const userId = queryClient.getQueryData(queryKeys.session)?.user_id
+        || queryClient.getQueryData(queryKeys.profile)?.user?.id
+        || null
+      return saveEntry(entry, userId)
+    },
+    meta: { suppressToast: true },
+    onSuccess: (entry) => {
+      queryClient.invalidateQueries({ queryKey: ['stats'] })
+      queryClient.invalidateQueries({ queryKey: ['entries', 'me'] })
+      queryClient.invalidateQueries({ queryKey: ['entries', 'summary'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile })
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.setQueryData(queryKeys.entry(entry.date), entry)
+    },
+  })
 }
 
 export function useDeleteEntryMutation() {
@@ -354,7 +381,21 @@ function useFriendMutation(mutationFn) {
 export const useSendFriendRequestMutation = () => useFriendMutation(sendFriendRequest)
 export const useAcceptFriendRequestMutation = () => useFriendMutation(acceptFriendRequest)
 export const useDeclineFriendRequestMutation = () => useFriendMutation(declineFriendRequest)
-export const useUnfriendMutation = () => useFriendMutation(unfriendUser)
+export const useUnfriendMutation = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: unfriendUser,
+    onSuccess: (_data, friendId) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.friends })
+      queryClient.invalidateQueries({ queryKey: queryKeys.pendingFriends })
+      queryClient.invalidateQueries({ queryKey: ['users', 'search'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.unreadCount })
+      queryClient.removeQueries({ queryKey: ['entries', 'friend', friendId] })
+      queryClient.removeQueries({ queryKey: queryKeys.friendProfile(friendId) })
+      queryClient.removeQueries({ queryKey: ['feed'] })
+    },
+  })
+}
 export const useCancelFriendRequestMutation = () => useFriendMutation(cancelFriendRequest)
 
 export function useSetFriendVisibilityDefaultMutation() {
@@ -615,11 +656,13 @@ export function useBlockUserMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: blockUser,
-    onSuccess: () => {
+    onSuccess: (_data, userId) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.blockedUsers })
       queryClient.invalidateQueries({ queryKey: queryKeys.friends })
-      queryClient.invalidateQueries({ queryKey: ['feed'] })
       queryClient.invalidateQueries({ queryKey: queryKeys.profile })
+      queryClient.removeQueries({ queryKey: ['entries', 'friend', userId] })
+      queryClient.removeQueries({ queryKey: queryKeys.friendProfile(userId) })
+      queryClient.resetQueries({ queryKey: ['feed'] })
     },
   })
 }

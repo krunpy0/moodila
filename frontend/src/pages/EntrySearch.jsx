@@ -21,7 +21,7 @@ export default function EntrySearch() {
   const result = useEntrySearchQuery(searchRequest(params))
   const tagQuery = useEntrySearchTagsQuery()
   const tags = [...new Set([...ALL_TAGS, ...(tagQuery.data || []), ...params.getAll('tag')])]
-  const entries = result.data?.pages.flatMap((page) => page.entries) || []
+  const entries = result.isError ? [] : (result.data?.pages.flatMap((page) => page.entries) || [])
   const loadRef = useRef(null)
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = result
   useEffect(() => {

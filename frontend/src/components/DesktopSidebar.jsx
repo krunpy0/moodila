@@ -2,7 +2,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { logout } from "../api/auth";
-import { queryKeys, useProfileQuery } from "../api/queries";
+import { useProfileQuery } from "../api/queries";
 import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
 import { haptics } from "../utils/haptics";
@@ -37,10 +37,7 @@ export default function DesktopSidebar() {
     : "";
 
   const handleLogout = async () => {
-    await logout().catch(() => {});
-    queryClient.setQueryData(queryKeys.session, null);
-    queryClient.removeQueries({ queryKey: queryKeys.session });
-    queryClient.clear();
+    await logout(queryClient);
     navigate("/login", { replace: true });
   };
 

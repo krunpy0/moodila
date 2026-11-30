@@ -1,11 +1,12 @@
 import ErrorNotice from './components/ErrorNotice'
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSessionQuery } from "./api/queries";
 import { updateNotificationSettings } from "./api/notifications";
 import { useLanguage } from "./context/LanguageContext";
 import { handlePushMessage } from "./utils/feedUpdates";
+import { clearRuntimeEntryCaches, clearUserQueryCache } from "./utils/sessionCleanup";
 import { setSentryUser, clearSentryUser } from "./sentry";
 import AnnouncementQueue from "./components/AnnouncementQueue";
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
@@ -13,9 +14,24 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import SplashScreen from "./components/SplashScreen";
 
 function SessionUserSync() {
-  const { data: session } = useSessionQuery(true);
+  const { data: session, error } = useSessionQuery(true);
+  const queryClient = useQueryClient();
   const { language } = useLanguage();
   const userID = session?.user_id;
+  const previousUserIdRef = useRef(null);
+
+  useEffect(() => {
+    const prevUserID = previousUserIdRef.current;
+    if (prevUserID && userID && prevUserID !== userID) {
+      clearUserQueryCache(queryClient);
+      void clearRuntimeEntryCaches();
+    } else if (prevUserID && (!userID || error?.status === 401)) {
+      clearUserQueryCache(queryClient);
+      void clearRuntimeEntryCaches();
+    }
+    previousUserIdRef.current = userID || null;
+  }, [userID, error, queryClient]);
+
   useEffect(() => {
     const user =
       session?.user || (session?.user_id ? { user_id: session.user_id } : null);

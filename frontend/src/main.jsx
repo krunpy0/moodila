@@ -9,7 +9,9 @@ import { ThemeProvider } from './context/ThemeContext.jsx'
 
 import { initSentry, captureSentryException } from './sentry.js'
 import { LanguageProvider } from './context/LanguageContext.jsx'
+import { queryKeys } from './api/queryKeys.js'
 import { isCancelledRequest } from './utils/errorFeedback.js'
+import { clearUserQueryCache } from './utils/sessionCleanup.js'
 
 initSentry()
 
@@ -34,7 +36,13 @@ const queryClient = new QueryClient({
     onError: (error, query) => {
       if (isCancelledRequest(error)) return
       if (error?.status === 404 && query?.meta?.ignore404) return
-      if (error?.status === 401) return
+      if (error?.status === 401) {
+        clearUserQueryCache(queryClient)
+        if (query?.queryKey?.[0] !== 'auth') {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.session })
+        }
+        return
+      }
       
       // Capture 5xx or unexpected network/runtime exceptions in Sentry
       if (!error?.status || error.status >= 500) {

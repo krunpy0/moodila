@@ -1,5 +1,5 @@
 import { api, setCSRFToken } from './client'
-import { clearOfflineEntries } from '../utils/offlineStore'
+import { clearSessionArtifacts } from '../utils/sessionCleanup'
 
 export const register = (data) =>
   api('/auth/register', { method: 'POST', body: JSON.stringify(data) })
@@ -9,26 +9,19 @@ export const login = (data) =>
 
 export const getSession = () => api('/auth/session')
 
-export const logout = async () => {
+export const logout = async (queryClient) => {
   try {
-    const res = await api('/auth/logout', { method: 'POST' })
-    await clearOfflineEntries()
-    setCSRFToken('')
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.removeItem('csrf_token')
-      } catch {}
-    }
-    return res
+    return await api('/auth/logout', { method: 'POST' })
   } catch {
-    await clearOfflineEntries()
-    setCSRFToken('')
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.removeItem('csrf_token')
-      } catch {}
-    }
     return null
+  } finally {
+    await clearSessionArtifacts({
+      queryClient,
+      clearAllQueries: true,
+      clearDrafts: true,
+      clearOffline: true,
+    })
+    setCSRFToken('')
   }
 }
 

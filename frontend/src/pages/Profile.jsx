@@ -5,7 +5,6 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  queryKeys,
   useProfileQuery,
   useUpdateProfileMutation,
 } from "../api/queries";
@@ -71,10 +70,7 @@ export default function Profile() {
     haptics.warning();
     setIsLoggingOut(true);
     try {
-      await logout().catch(() => {});
-      queryClient.setQueryData(queryKeys.session, null);
-      queryClient.removeQueries({ queryKey: queryKeys.session });
-      queryClient.clear();
+      await logout(queryClient);
       navigate("/login", { replace: true });
     } catch {
       setIsLoggingOut(false);

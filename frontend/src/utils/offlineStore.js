@@ -6,11 +6,12 @@ const STORE_ENTRIES = 'offline_entries'
 
 function openDB() {
   return new Promise((resolve, reject) => {
-    if (!('indexedDB' in window)) {
+    const idb = globalThis.indexedDB
+    if (!idb) {
       reject(new Error('IndexedDB not supported'))
       return
     }
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
+    const request = idb.open(DB_NAME, DB_VERSION)
 
     request.onupgradeneeded = (event) => {
       const db = event.target.result
@@ -29,10 +30,16 @@ function openDB() {
  * Save an entry locally when offline
  */
 export async function saveOfflineEntry(entry, userId) {
+  const resolvedUserId = userId || entry?.user_id || null
+  if (!resolvedUserId) {
+    throw Object.assign(new Error('Cannot store offline entry without an active user session'), {
+      code: 'network',
+    })
+  }
   const offlineId = `offline_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
   const offlineEntry = {
     ...entry,
-    user_id: userId || entry?.user_id || null,
+    user_id: resolvedUserId,
     offline_id: offlineId,
     created_at: entry?.created_at || new Date().toISOString(),
     is_offline: true,
@@ -46,11 +53,16 @@ export async function saveOfflineEntry(entry, userId) {
       const req = store.put(offlineEntry)
       req.onsuccess = () => resolve(offlineEntry)
       req.onerror = () => reject(req.error)
+      tx.oncomplete = () => db.close?.()
+      tx.onerror = () => db.close?.()
     })
   } catch (err) {
     console.warn('IndexedDB failed, fallback to localStorage', err)
     const existing = getLocalStorageOfflineEntries()
-    const updated = [...existing.filter((e) => e.date !== entry.date), offlineEntry]
+    const updated = [
+      ...existing.filter((e) => !(e.user_id === resolvedUserId && e.date === entry.date)),
+      offlineEntry,
+    ]
     localStorage.setItem(STORE_ENTRIES, JSON.stringify(updated))
     return offlineEntry
   }
@@ -68,6 +80,8 @@ export async function getOfflineEntries() {
       const req = store.getAll()
       req.onsuccess = () => resolve(req.result || [])
       req.onerror = () => reject(req.error)
+      tx.oncomplete = () => db.close?.()
+      tx.onerror = () => db.close?.()
     })
   } catch {
     return getLocalStorageOfflineEntries()
@@ -86,6 +100,8 @@ export async function removeOfflineEntry(offlineId) {
       const req = store.delete(offlineId)
       req.onsuccess = () => resolve(true)
       req.onerror = () => reject(req.error)
+      tx.oncomplete = () => db.close?.()
+      tx.onerror = () => db.close?.()
     })
   } catch {
     const existing = getLocalStorageOfflineEntries()
@@ -107,6 +123,8 @@ export async function clearOfflineEntries() {
       const req = store.clear()
       req.onsuccess = () => resolve(true)
       req.onerror = () => reject(req.error)
+      tx.oncomplete = () => db.close?.()
+      tx.onerror = () => db.close?.()
     })
   } catch (err) {
     console.warn('IndexedDB clear failed:', err)
@@ -127,6 +145,7 @@ export async function clearOfflineEntries() {
  * Sync all pending offline entries with backend
  */
 export async function syncOfflineEntries(saveEntryApi, currentUserId) {
+  if (!currentUserId) return { synced: 0, failed: 0 }
   const pending = await getOfflineEntries()
   if (!pending.length) return { synced: 0, failed: 0 }
 
@@ -134,7 +153,7 @@ export async function syncOfflineEntries(saveEntryApi, currentUserId) {
   let failedCount = 0
 
   for (const item of pending) {
-    if (currentUserId && item.user_id !== currentUserId) {
+    if (!item.user_id || item.user_id !== currentUserId) {
       continue
     }
 

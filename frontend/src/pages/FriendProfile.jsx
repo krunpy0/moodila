@@ -54,7 +54,7 @@ export default function FriendProfile() {
     return <Navigate to="/profile" replace />;
   }
 
-  const profile = profileQuery.data;
+  const profile = profileQuery.isError ? null : profileQuery.data;
   const user = profile?.user;
   const entries = profile?.entries || [];
   const summary = profile?.summary || {

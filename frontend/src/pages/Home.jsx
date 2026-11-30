@@ -44,14 +44,14 @@ export default function Home() {
     isMultiMonthWeek,
   );
 
-  const monthEntries = entriesQuery.data || EMPTY_ARRAY;
-  const secondaryEntries = isMultiMonthWeek ? secondaryEntriesQuery.data || EMPTY_ARRAY : EMPTY_ARRAY;
+  const monthEntries = entriesQuery.isError ? EMPTY_ARRAY : (entriesQuery.data || EMPTY_ARRAY);
+  const secondaryEntries = isMultiMonthWeek && !secondaryEntriesQuery.isError ? (secondaryEntriesQuery.data || EMPTY_ARRAY) : EMPTY_ARRAY;
   const allEntries = useMemo(
     () => [...monthEntries, ...secondaryEntries],
     [monthEntries, secondaryEntries],
   );
 
-  const summary = summaryQuery.data || {
+  const summary = (!summaryQuery.isError && summaryQuery.data) || {
     entry_count: 0,
     dominant_mood: null,
     top_tag: null,

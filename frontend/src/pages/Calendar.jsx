@@ -61,10 +61,13 @@ export default function Calendar() {
   const activeEndEntriesQuery = selectedFriend ? friendEndMonthEntriesQuery : ownEndMonthEntriesQuery;
 
   const entries = useMemo(() => {
+    if (activeEntriesQuery.isError || (isMultiMonthWeek && activeEndEntriesQuery.isError)) {
+      return [];
+    }
     const mainList = activeEntriesQuery.data || [];
     const secondaryList = isMultiMonthWeek ? (activeEndEntriesQuery.data || []) : [];
     return [...mainList, ...secondaryList];
-  }, [activeEntriesQuery.data, activeEndEntriesQuery.data, isMultiMonthWeek]);
+  }, [activeEntriesQuery.data, activeEntriesQuery.isError, activeEndEntriesQuery.data, activeEndEntriesQuery.isError, isMultiMonthWeek]);
 
   const isLoading = activeEntriesQuery.isLoading || friendsQuery.isLoading;
   const failedQuery = [activeEntriesQuery, ...(isMultiMonthWeek ? [activeEndEntriesQuery] : []), friendsQuery].find((query) => query.isError);
@@ -73,15 +76,18 @@ export default function Calendar() {
   const friendIdParam = searchParams?.get("friend");
 
   useEffect(() => {
-    if (friendIdParam && friends.length > 0) {
-      const found = friends.find((f) => String(f.id) === String(friendIdParam));
-      if (found) {
-        setSelectedFriend(found);
-      }
-    } else if (!friendIdParam) {
+    if (!friendIdParam) {
       setSelectedFriend(null);
+      return;
     }
-  }, [friendIdParam, friends]);
+    if (!friendsQuery.isLoading && !friendsQuery.isError) {
+      const found = friends.find((f) => String(f.id) === String(friendIdParam));
+      setSelectedFriend(found || null);
+      if (!found) {
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [friendIdParam, friends, friendsQuery.isLoading, friendsQuery.isError, setSearchParams]);
 
   useEffect(() => {
     if (!friendMenuOpen) return;

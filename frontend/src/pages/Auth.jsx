@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { login, register } from "../api/auth";
 import { queryKeys, useSessionQuery } from "../api/queries";
+import { clearSessionArtifacts } from "../utils/sessionCleanup";
 import { useLanguage } from "../context/LanguageContext";
 import AppLogo from "../components/AppLogo";
 
@@ -26,7 +27,13 @@ export default function Auth() {
   const authMutation = useMutation({
     meta: { suppressToast: true },
     mutationFn: (data) => (mode === "login" ? login(data) : register(data)),
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
+      await clearSessionArtifacts({
+        queryClient,
+        clearAllQueries: true,
+        clearDrafts: false,
+        clearOffline: false,
+      });
       if (data?.user) {
         queryClient.setQueryData(queryKeys.session, { user_id: data.user.id });
       }

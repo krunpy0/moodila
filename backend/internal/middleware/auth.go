@@ -47,6 +47,7 @@ func Auth(secret string) gin.HandlerFunc {
 		c.Set("userID", claims.Subject)
 		c.Set("tokenVersion", claims.TokenVersion)
 		c.Set("csrfToken", claims.CSRF)
+		c.Header("Cache-Control", "private, no-store")
 		if claims.CSRF != "" {
 			c.Header("X-CSRF-Token", claims.CSRF)
 		}

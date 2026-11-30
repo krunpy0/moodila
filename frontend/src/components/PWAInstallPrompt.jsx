@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { syncOfflineEntriesWithBackend } from '../api/entries'
+import { useSessionQuery } from '../api/queries'
 import { notifySuccess, notifyInfo } from './Notifications'
 import { useLanguage } from '../context/LanguageContext'
 
@@ -11,6 +12,8 @@ export default function PWAInstallPrompt() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine)
   const [syncStatus, setSyncStatus] = useState(null)
   const queryClient = useQueryClient()
+  const { data: session } = useSessionQuery(true)
+  const currentUserId = session?.user_id
   const { t } = useLanguage()
 
   useEffect(() => {
@@ -53,9 +56,10 @@ export default function PWAInstallPrompt() {
 
     const handleOnline = async () => {
       setIsOffline(false)
+      if (!currentUserId) return
 
       try {
-        const result = await syncOfflineEntriesWithBackend()
+        const result = await syncOfflineEntriesWithBackend(currentUserId)
         if (result.synced > 0) {
           setSyncStatus(`Synced entries: ${result.synced}`)
           notifySuccess(`Synced ${result.synced} offline entry(ies)!`)
@@ -71,8 +75,8 @@ export default function PWAInstallPrompt() {
     window.addEventListener('online', handleOnline)
 
     // Initial sync check on mount
-    if (navigator.onLine) {
-      syncOfflineEntriesWithBackend().then((result) => {
+    if (navigator.onLine && currentUserId) {
+      syncOfflineEntriesWithBackend(currentUserId).then((result) => {
         if (result?.synced > 0) {
           notifySuccess(`Synced ${result.synced} offline entry(ies)!`)
           queryClient.invalidateQueries()
@@ -86,7 +90,7 @@ export default function PWAInstallPrompt() {
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('online', handleOnline)
     }
-  }, [queryClient])
+  }, [queryClient, currentUserId])
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return

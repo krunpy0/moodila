@@ -18,22 +18,23 @@ export const getStats = (period = 'month', scope = '') =>
 export const saveEntryDirect = (entry) =>
   api('/entries', { method: 'POST', body: JSON.stringify(entry) })
 
-export const saveEntry = async (entry) => {
+export const saveEntry = async (entry, userId = null) => {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return saveOfflineEntry(entry)
+    return saveOfflineEntry(entry, userId)
   }
   try {
     return await saveEntryDirect(entry)
   } catch (err) {
     if (err.code === 'network') {
       console.warn('Network request failed, saving entry offline:', err)
-      return saveOfflineEntry(entry)
+      return saveOfflineEntry(entry, userId)
     }
     throw err
   }
 }
 
-export const syncOfflineEntriesWithBackend = () => syncOfflineEntries(saveEntryDirect)
+export const syncOfflineEntriesWithBackend = (currentUserId) =>
+  syncOfflineEntries(saveEntryDirect, currentUserId)
 
 export const updateEntryVisibility = (entryId, isHidden) =>
   api(`/entries/${encodeURIComponent(entryId)}/visibility`, {

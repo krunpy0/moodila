@@ -27,12 +27,21 @@ function saveCSRFToIDB(token) {
     if (typeof indexedDB === 'undefined') return
     const req = indexedDB.open('moodila_push_db', 1)
     req.onupgradeneeded = (e) => {
-      e.target.result.createObjectStore('config')
+      if (!e.target.result.objectStoreNames.contains('config')) {
+        e.target.result.createObjectStore('config')
+      }
     }
     req.onsuccess = (e) => {
       const db = e.target.result
+      if (!db.objectStoreNames.contains('config')) {
+        db.close()
+        return
+      }
       const tx = db.transaction('config', 'readwrite')
       tx.objectStore('config').put(token, 'csrf_token')
+      tx.oncomplete = () => db.close()
+      tx.onerror = () => db.close()
+      tx.onabort = () => db.close()
     }
   } catch {}
 }
@@ -42,12 +51,21 @@ function clearCSRFFromIDB() {
     if (typeof indexedDB === 'undefined') return
     const req = indexedDB.open('moodila_push_db', 1)
     req.onupgradeneeded = (e) => {
-      e.target.result.createObjectStore('config')
+      if (!e.target.result.objectStoreNames.contains('config')) {
+        e.target.result.createObjectStore('config')
+      }
     }
     req.onsuccess = (e) => {
       const db = e.target.result
+      if (!db.objectStoreNames.contains('config')) {
+        db.close()
+        return
+      }
       const tx = db.transaction('config', 'readwrite')
       tx.objectStore('config').delete('csrf_token')
+      tx.oncomplete = () => db.close()
+      tx.onerror = () => db.close()
+      tx.onabort = () => db.close()
     }
   } catch {}
 }

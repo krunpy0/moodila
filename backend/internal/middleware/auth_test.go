@@ -58,6 +58,9 @@ func TestAuthAndCSRF(t *testing.T) {
 	if res.Code != http.StatusOK || res.Body.String() != "user-123" {
 		t.Fatalf("valid access cookie failed: status=%d body=%q", res.Code, res.Body.String())
 	}
+	if got := res.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("expected Cache-Control private, no-store on authenticated response, got %q", got)
+	}
 
 	// 2. Reject refresh_token on access endpoint
 	req = httptest.NewRequest(http.MethodGet, "/test", nil)

@@ -2,7 +2,6 @@ import { errorMessage } from '../utils/errorFeedback'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { confirmAccountDeletion, logout } from '../api/auth'
-import { queryKeys } from '../api/queries'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLanguage } from '../context/LanguageContext'
 
@@ -27,10 +26,7 @@ export default function ConfirmAccountDeletion() {
 
     try {
       await confirmAccountDeletion(token)
-      await logout()
-      queryClient.setQueryData(queryKeys.session, null)
-      queryClient.removeQueries({ queryKey: queryKeys.session })
-      queryClient.clear()
+      await logout(queryClient)
       navigate('/login', {
         replace: true,
         state: { message: t('confirmDelete.successMessage') },
