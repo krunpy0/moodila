@@ -287,31 +287,31 @@ export default function Friends() {
             )}
 
             {/* Invite Links Section */}
-            <section className="space-y-sm rounded-xl lg:rounded-xxl border border-outline-variant/20 bg-surface-container-lowest p-lg shadow-card">
-              <div className="flex flex-wrap items-center justify-between gap-sm">
-                <div className="min-w-0">
-                  <h2 className="text-label-lg font-label-lg text-on-surface">
+            <section className="space-y-sm">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-sm">
+                  <h2 className="text-label-lg font-label-lg text-on-surface-variant">
                     {t('friends.inviteTitle')}
                   </h2>
-                  <p className="text-body-sm text-on-surface-variant">
-                    {t('friends.inviteSubtitle')}
-                  </p>
+                  <button
+                    type="button"
+                    disabled={createInvite.isPending}
+                    onClick={handleCreateInvite}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-primary px-md py-1.5 text-label-md font-semibold text-on-primary shadow-subtle transition-opacity hover:opacity-95 disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      add_link
+                    </span>
+                    <span>
+                      {createInvite.isPending
+                        ? t('friends.creatingInvite')
+                        : t('friends.createInviteBtn')}
+                    </span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={createInvite.isPending}
-                  onClick={handleCreateInvite}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-xs rounded-full bg-primary px-md py-xs text-label-md font-semibold text-on-primary shadow-subtle transition-opacity hover:opacity-95 disabled:opacity-60"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    add_link
-                  </span>
-                  <span>
-                    {createInvite.isPending
-                      ? t('friends.creatingInvite')
-                      : t('friends.createInviteBtn')}
-                  </span>
-                </button>
+                <p className="text-body-sm text-on-surface-variant/80">
+                  {t('friends.inviteSubtitle')}
+                </p>
               </div>
 
               {invitesQuery.isError ? (
@@ -325,7 +325,7 @@ export default function Friends() {
               ) : invites.length === 0 ? (
                 <Empty text={t('friends.noInvites')} />
               ) : (
-                <div className="space-y-xs pt-xs">
+                <div className="space-y-sm">
                   {invites.map((invite) => {
                     const isCopied = copiedInviteId === invite.id
                     const isCopying = copyInvite.isPending && copyInvite.variables === invite.id
@@ -333,41 +333,30 @@ export default function Friends() {
                     return (
                       <div
                         key={invite.id}
-                        className="flex flex-col gap-sm rounded-xl border border-outline-variant/15 bg-surface-container-low px-md py-sm sm:flex-row sm:items-center sm:justify-between"
+                        className="flex items-center justify-between gap-sm rounded-xl lg:rounded-xxl border border-outline-variant/20 bg-surface-container-lowest px-lg py-md shadow-card"
                       >
                         <div className="min-w-0 space-y-0.5">
-                          <p className="text-body-sm font-medium text-on-surface">
+                          <p className="truncate text-body-sm font-semibold text-on-surface">
                             {t('friends.inviteCreated', { date: formatInviteDate(invite.created_at) })}
                           </p>
-                          <p className="text-label-sm text-on-surface-variant">
+                          <p className="truncate text-label-sm text-on-surface-variant">
                             {t('friends.inviteExpires', { date: formatInviteDate(invite.expires_at) })}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-xs">
-                          <button
-                            type="button"
+                          <CircleButton
+                            primary={isCopied}
+                            label={isCopied ? t('friends.copiedInvite') : t('friends.copyInvite')}
+                            icon={isCopied ? 'check' : 'content_copy'}
                             disabled={isCopying}
                             onClick={() => handleCopyExistingInvite(invite.id)}
-                            className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-container px-sm py-xs text-label-sm font-semibold text-on-primary-container transition-opacity hover:opacity-90 disabled:opacity-60"
-                          >
-                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                              {isCopied ? 'check' : 'content_copy'}
-                            </span>
-                            <span>
-                              {isCopied ? t('friends.copiedInvite') : t('friends.copyInvite')}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
+                          />
+                          <CircleButton
+                            label={t('friends.revokeInvite')}
+                            icon="link_off"
                             disabled={isRevoking}
                             onClick={() => handleRevokeInvite(invite.id, false)}
-                            className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface-container-highest px-sm py-xs text-label-sm font-medium text-error transition-opacity hover:opacity-90 disabled:opacity-60"
-                          >
-                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                              link_off
-                            </span>
-                            <span>{t('friends.revokeInvite')}</span>
-                          </button>
+                          />
                         </div>
                       </div>
                     )
