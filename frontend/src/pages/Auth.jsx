@@ -10,6 +10,12 @@ import AppLogo from "../components/AppLogo";
 
 export default function Auth() {
   const location = useLocation();
+  const rawReturnTo = location.state?.returnTo;
+  const returnTo =
+    typeof rawReturnTo === "string" &&
+    /^\/invite\/[A-Za-z0-9_-]{1,128}$/.test(rawReturnTo)
+      ? rawReturnTo
+      : "/home";
   const [mode, setMode] = useState(() =>
     location.state?.mode === "register" ? "register" : "login",
   );
@@ -38,13 +44,13 @@ export default function Auth() {
         queryClient.setQueryData(queryKeys.session, { user_id: data.user.id });
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.session });
-      navigate("/home", { replace: true });
+      navigate(returnTo, { replace: true });
     },
     onError: (requestError) => setError(errorMessage(requestError, t)),
   });
 
   if (sessionQuery.data && !sessionQuery.isError)
-    return <Navigate to="/home" replace />;
+    return <Navigate to={returnTo} replace />;
 
   const update = ({ target }) =>
     setForm((current) => ({ ...current, [target.name]: target.value }));

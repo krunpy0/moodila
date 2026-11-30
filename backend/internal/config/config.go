@@ -15,6 +15,7 @@ type Config struct {
 	Port                         string
 	DatabaseURL                  string
 	JWTSecret                    string
+	InviteTokenSecret            string
 	CORSOrigin                   string
 	APIPublicURL                 string
 	AppEnv                       string
@@ -72,6 +73,7 @@ func Load() Config {
 		Port:                         getenv("PORT", "8080"),
 		DatabaseURL:                  os.Getenv("DATABASE_URL"),
 		JWTSecret:                    os.Getenv("JWT_SECRET"),
+		InviteTokenSecret:            os.Getenv("INVITE_TOKEN_SECRET"),
 		CORSOrigin:                   getenv("CORS_ORIGIN", "http://localhost:5173"),
 		APIPublicURL:                 strings.TrimRight(getenv("API_PUBLIC_URL", "http://localhost:8080"), "/"),
 		AppEnv:                       appEnv,

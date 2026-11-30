@@ -5,6 +5,7 @@ export const queryKeys = {
   friendEntries: (friendId, month) => ['entries', 'friend', friendId, month],
   friends: ['friends', 'list'],
   pendingFriends: ['friends', 'pending'],
+  friendInvites: ['friends', 'invites'],
   feed: (includeSelf = false) => ['feed', { includeSelf }],
   comments: (entryId) => ['feed', 'comments', entryId],
   reactions: (entryId) => ['feed', 'reactions', entryId],

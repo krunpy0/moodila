@@ -71,6 +71,7 @@
 - **`email_verification_tokens`:** SHA-256 хеши токенов подтверждения email, срок жизни, `used_at`; миграция `0022`.
 - **`user_blocks`:** направленная пара `(blocker_id, blocked_id)`, запрет блокировки себя; миграция `0022`.
 - **`content_reports`:** жалобы на `entry`, `comment`, `user`, причина, детали и статус `pending` / `reviewed` / `dismissed`; миграция `0022`.
+- **`friend_invites`:** одноразовые инвайт-ссылки в друзья (`owner_id`, `token_hash`, `token_ciphertext`, `expires_at`, `revoked_at`, `used_at`, `used_by_user_id`, `used_friendship_id`, `redeem_key`); миграция `0028`.
 - **`schema_migrations`:** Таблица истории миграций (`version TEXT PRIMARY KEY`, `applied_at`).
 
 ---

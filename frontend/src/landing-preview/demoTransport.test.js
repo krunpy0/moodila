@@ -61,4 +61,6 @@ test("journal search uses literal text, dates, multiple filters and media", asyn
   assert.equal((await search('q=экзамен&tag=missing')).entries.length, 0);
   const tags = await (await fetch('/entries/tags')).json();
   assert.ok(tags.includes('Свой'));
+  const invites = await (await fetch('/friends/invites')).json();
+  assert.deepEqual(invites, []);
 });

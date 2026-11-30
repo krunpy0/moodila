@@ -29,3 +29,14 @@ test('a cancelled request is distinct from a timeout', () => {
   assert.equal(isCancelledRequest(new DOMException('aborted', 'AbortError')), true)
   assert.equal(isCancelledRequest(new DOMException('timed out', 'TimeoutError')), false)
 })
+
+test('invite error codes map to localized messages in both languages', () => {
+  for (const dictionary of [en, ru]) {
+    const t = translator(dictionary)
+    assert.equal(errorMessage({ status: 409, code: 'invite_limit_reached' }, t), dictionary.friends.inviteLimitReached)
+    assert.equal(errorMessage({ status: 409, code: 'invite_used' }, t), dictionary.invite.usedTitle)
+    assert.equal(errorMessage({ status: 410, code: 'invite_expired' }, t), dictionary.invite.expiredTitle)
+    assert.equal(errorMessage({ status: 410, code: 'invite_revoked' }, t), dictionary.invite.revokedTitle)
+    assert.equal(errorMessage({ status: 400, code: 'invite_self' }, t), dictionary.invite.selfTitle)
+  }
+})

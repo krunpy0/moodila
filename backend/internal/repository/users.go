@@ -250,5 +250,10 @@ func (r Users) DeleteAccount(ctx context.Context, userID string) error {
 		return fmt.Errorf("invalidate deletion tokens: %w", err)
 	}
 
+	// 10. Remove friend invites owned by the deleted user
+	if _, err = tx.Exec(ctx, `DELETE FROM friend_invites WHERE owner_id = $1`, userID); err != nil {
+		return fmt.Errorf("delete friend invites: %w", err)
+	}
+
 	return tx.Commit(ctx)
 }

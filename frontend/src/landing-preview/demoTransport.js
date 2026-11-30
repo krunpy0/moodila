@@ -48,7 +48,7 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
     if (path === "/friends" || path === "/friends/visibility-defaults") return json(friends);
     if (path === "/notifications/unread-count") return json({ unread_count: 0 });
     if (path === "/announcements/active-prompt") return json(null);
-    if (["/announcements/inbox", "/announcements/unread", "/notifications", "/friends/pending"].includes(path)) return json([]);
+    if (["/announcements/inbox", "/announcements/unread", "/notifications", "/friends/pending", "/friends/invites"].includes(path)) return json([]);
     if (path === "/notifications/settings") return json({ locale: language });
     if (path === "/entries/summary") {
       const list = [...entries.values()].filter(entry => entry.date.startsWith(url.searchParams.get("month") || today.slice(0, 7)));

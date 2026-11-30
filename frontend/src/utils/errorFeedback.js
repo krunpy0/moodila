@@ -5,6 +5,15 @@ const codeKeys = new Map([
   ['push_unsupported', 'errors.pushUnsupported'],
   ['push_permission', 'errors.pushPermission'],
   ['push_unavailable', 'errors.pushUnavailable'],
+  ['invite_limit_reached', 'friends.inviteLimitReached'],
+  ['invite_self', 'invite.selfTitle'],
+  ['invite_unavailable', 'invite.unavailableTitle'],
+  ['invite_expired', 'invite.expiredTitle'],
+  ['invite_revoked', 'invite.revokedTitle'],
+  ['invite_used', 'invite.usedTitle'],
+  ['already_friends', 'invite.alreadyFriendsTitle'],
+  ['request_already_sent', 'invite.requestAlreadySentTitle'],
+  ['incoming_request_exists', 'invite.incomingRequestTitle'],
 ])
 
 // Older API endpoints return a fixed error phrase instead of a code.

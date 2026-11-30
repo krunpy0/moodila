@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { getSession, verifyEmail, resendVerification } from './auth'
 import { searchEntries, getEntrySearchTags, deleteEntry, getEntry, getEntriesByMonth, getEntrySummary, getFriendEntriesByMonth, getStats, saveEntry, updateEntryVisibility } from './entries'
 import { likeEntry, getFeed, getEntryReactions, getComments, addComment, deleteComment, editComment } from './feed'
-import { acceptFriendRequest, cancelFriendRequest, declineFriendRequest, getFriends, getPendingFriends, searchUsers, sendFriendRequest, unfriendUser, getFriendVisibilityDefaults, setFriendVisibilityDefault } from './friends'
+import { acceptFriendRequest, cancelFriendRequest, copyFriendInviteToken, createFriendInvite, declineFriendRequest, getFriendInvites, getFriends, getPendingFriends, redeemFriendInvite, revokeFriendInvite, searchUsers, sendFriendRequest, unfriendUser, getFriendVisibilityDefaults, setFriendVisibilityDefault } from './friends'
 import { getMyProfile, updateMyProfile, getFriendProfile, blockUser, unblockUser, getBlockedUsers, reportContent, getAdminReports, updateAdminReportStatus, deleteAdminReportedContent } from './users'
 import { queryKeys } from './queryKeys'
 
@@ -79,6 +79,7 @@ export const useFriendEntriesQuery = (friendId, month, enabled = true) =>
   })
 export const useFriendsQuery = () => useQuery({ queryKey: queryKeys.friends, meta: { suppressToast: true }, queryFn: getFriends, staleTime: STALE_TIMES.STATIC })
 export const usePendingFriendsQuery = () => useQuery({ queryKey: queryKeys.pendingFriends, meta: { suppressToast: true }, queryFn: getPendingFriends, staleTime: STALE_TIMES.DYNAMIC })
+export const useFriendInvitesQuery = () => useQuery({ queryKey: queryKeys.friendInvites, meta: { suppressToast: true }, queryFn: getFriendInvites, staleTime: STALE_TIMES.DYNAMIC })
 export const useFriendVisibilityDefaultsQuery = (enabled = true) =>
   useQuery({ queryKey: queryKeys.friendVisibilityDefaults, queryFn: getFriendVisibilityDefaults, enabled, staleTime: STALE_TIMES.DYNAMIC })
 
@@ -397,6 +398,72 @@ export const useUnfriendMutation = () => {
   })
 }
 export const useCancelFriendRequestMutation = () => useFriendMutation(cancelFriendRequest)
+
+export function useCreateFriendInviteMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: createFriendInvite,
+    meta: { suppressToast: true },
+    onSuccess: (created) => {
+      queryClient.setQueryData(queryKeys.friendInvites, (old) => {
+        if (!Array.isArray(old)) return [created.invite]
+        return [created.invite, ...old.filter((item) => item.id !== created.invite.id)]
+      })
+      queryClient.invalidateQueries({ queryKey: queryKeys.friendInvites })
+    },
+    onError: (err) => {
+      if (err?.code === 'invite_limit_reached') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.friendInvites })
+      }
+    },
+  })
+}
+
+export function useCopyFriendInviteMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: copyFriendInviteToken,
+    meta: { suppressToast: true },
+    onError: (err) => {
+      if (err?.status === 404 || err?.code === 'invite_unavailable') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.friendInvites })
+      }
+    },
+  })
+}
+
+export function useRevokeFriendInviteMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: revokeFriendInvite,
+    meta: { suppressToast: true },
+    onSuccess: (_data, inviteId) => {
+      queryClient.setQueryData(queryKeys.friendInvites, (old) =>
+        Array.isArray(old) ? old.filter((item) => item.id !== inviteId) : old,
+      )
+      queryClient.invalidateQueries({ queryKey: queryKeys.friendInvites })
+    },
+    onError: (err) => {
+      if (err?.status === 404 || err?.code === 'invite_unavailable') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.friendInvites })
+      }
+    },
+  })
+}
+
+export function useRedeemFriendInviteMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ token, idempotencyKey }) => redeemFriendInvite(token, idempotencyKey),
+    meta: { suppressToast: true },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.friends })
+      queryClient.invalidateQueries({ queryKey: queryKeys.pendingFriends })
+      queryClient.invalidateQueries({ queryKey: ['users', 'search'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.unreadCount })
+    },
+  })
+}
 
 export function useSetFriendVisibilityDefaultMutation() {
   const queryClient = useQueryClient()

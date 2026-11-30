@@ -41,5 +41,43 @@ export const setFriendVisibilityDefault = (friendId, hideByDefault) =>
     body: JSON.stringify({ hide_by_default: hideByDefault }),
   })
 
+export const getFriendInvites = () => api('/friends/invites')
+
+export const createFriendInvite = () =>
+  api('/friends/invites', {
+    method: 'POST',
+  })
+
+export const copyFriendInviteToken = (inviteId) =>
+  api(`/friends/invites/${encodeURIComponent(inviteId)}/copy`, {
+    method: 'POST',
+  })
+
+export const revokeFriendInvite = (inviteId) =>
+  api(`/friends/invites/${encodeURIComponent(inviteId)}`, {
+    method: 'DELETE',
+  })
+
+export const inspectFriendInvite = (token, options = {}) =>
+  api('/friends/invites/inspect', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+    ...options,
+  })
+
+export const redeemFriendInvite = (token, idempotencyKey) =>
+  api('/friends/invites/use', {
+    method: 'POST',
+    body: JSON.stringify({
+      token,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+    }),
+  })
+
+export const buildFriendInviteUrl = (token) => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  return `${origin}/invite/${encodeURIComponent(token)}`
+}
+
 
 

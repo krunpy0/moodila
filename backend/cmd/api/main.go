@@ -55,7 +55,10 @@ func main() {
 						return nil
 					}
 				}
-				return event
+				return middleware.SanitizeSentryEvent(event)
+			},
+			BeforeBreadcrumb: func(breadcrumb *sentry.Breadcrumb, hint *sentry.BreadcrumbHint) *sentry.Breadcrumb {
+				return middleware.SanitizeSentryBreadcrumb(breadcrumb)
 			},
 		})
 		if err != nil {
@@ -202,7 +205,13 @@ func main() {
 	announcementsRepo := repository.Announcements{Pool: pool}
 	announcementsHandler := handlers.Announcements{Announcements: announcementsRepo}
 	usersRepo := repository.Users{Pool: pool}
+	inviteTokenSecret := cfg.InviteTokenSecret
+	if strings.TrimSpace(inviteTokenSecret) == "" {
+		inviteTokenSecret = cfg.JWTSecret
+	}
+	friendInvitesRepo := repository.FriendInvites{Pool: pool, TokenSecret: inviteTokenSecret}
 	friends := handlers.Friends{Friends: repository.Friends{Pool: pool}, Entries: repository.Entries{Pool: pool}, Notifications: notificationsRepo, Storage: storageS3}
+	friendInvites := handlers.FriendInvites{Invites: friendInvitesRepo, Notifications: notificationsRepo, Storage: storageS3}
 	users := handlers.Users{Users: usersRepo, Entries: repository.Entries{Pool: pool}, Friends: repository.Friends{Pool: pool}, Storage: storageS3}
 	feed := handlers.Feed{Feed: repository.Feed{Pool: pool}, Notifications: notificationsRepo, Storage: storageS3}
 	moderationHandler := handlers.Moderation{
@@ -245,6 +254,12 @@ func main() {
 	authorized.GET("/friends/pending", readLimiter, friends.Pending)
 	authorized.GET("/friends/visibility-defaults", readLimiter, friends.GetVisibilityDefaults)
 	authorized.PATCH("/friends/:id/visibility-default", mutationLimiter, friends.SetVisibilityDefault)
+	authorized.GET("/friends/invites", readLimiter, friendInvites.List)
+	authorized.POST("/friends/invites", mutationLimiter, friendInvites.Create)
+	authorized.POST("/friends/invites/:id/copy", mutationLimiter, friendInvites.Copy)
+	authorized.DELETE("/friends/invites/:id", mutationLimiter, friendInvites.Revoke)
+	authorized.POST("/friends/invites/inspect", readLimiter, friendInvites.Inspect)
+	authorized.POST("/friends/invites/use", mutationLimiter, friendInvites.Use)
 
 	authorized.POST("/users/:id/block", mutationLimiter, moderationHandler.Block)
 	authorized.DELETE("/users/:id/block", mutationLimiter, moderationHandler.Unblock)

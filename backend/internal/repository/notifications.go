@@ -6,8 +6,13 @@ import (
 
 	"moodshare/internal/models"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type dbQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
 
 type PushSender interface {
 	SendToUser(ctx context.Context, userID string, payload models.PushPayload) error
@@ -19,6 +24,44 @@ type Notifications struct {
 	PushSender PushSender
 }
 
+func insertNotification(ctx context.Context, q dbQuerier, userID, actorID, notifType string, entityID, content *string) (string, bool, error) {
+	isInserted := true
+	var insertedID string
+	if notifType == "like" {
+		err := q.QueryRow(ctx, `
+			INSERT INTO notifications (user_id, actor_id, type, entity_id, content)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (user_id, actor_id, entity_id) WHERE type = 'like'
+			DO UPDATE SET content = EXCLUDED.content, created_at = now(), is_read = false
+			RETURNING id, (xmax = 0)`,
+			userID, actorID, notifType, entityID, content,
+		).Scan(&insertedID, &isInserted)
+		if err != nil {
+			return "", false, err
+		}
+		return insertedID, isInserted, nil
+	}
+
+	err := q.QueryRow(ctx, `
+		INSERT INTO notifications (user_id, actor_id, type, entity_id, content)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id`,
+		userID, actorID, notifType, entityID, content,
+	).Scan(&insertedID)
+	if err != nil {
+		return "", false, err
+	}
+	return insertedID, true, nil
+}
+
+// CreateInTx inserts an in-app notification row within an existing transaction.
+func (r Notifications) CreateInTx(ctx context.Context, tx pgx.Tx, userID, actorID, notifType string, entityID, content *string) (string, bool, error) {
+	if userID == actorID {
+		return "", false, nil
+	}
+	return insertNotification(ctx, tx, userID, actorID, notifType, entityID, content)
+}
+
 func (r Notifications) Create(ctx context.Context, userID, actorID, notifType string, entityID, content *string) error {
 	if r.Pool == nil {
 		return nil
@@ -28,37 +71,24 @@ func (r Notifications) Create(ctx context.Context, userID, actorID, notifType st
 		return nil
 	}
 
-	var isInserted bool = true
-	var insertedID string
-	if notifType == "like" {
-		err := r.Pool.QueryRow(ctx, `
-			INSERT INTO notifications (user_id, actor_id, type, entity_id, content)
-			VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (user_id, actor_id, entity_id) WHERE type = 'like'
-			DO UPDATE SET content = EXCLUDED.content, created_at = now(), is_read = false
-			RETURNING id, (xmax = 0)`,
-			userID, actorID, notifType, entityID, content,
-		).Scan(&insertedID, &isInserted)
-		if err != nil {
-			return err
-		}
-	} else {
-		err := r.Pool.QueryRow(ctx, `
-			INSERT INTO notifications (user_id, actor_id, type, entity_id, content)
-			VALUES ($1, $2, $3, $4, $5)
-			RETURNING id`,
-			userID, actorID, notifType, entityID, content,
-		).Scan(&insertedID)
-		if err != nil {
-			return err
-		}
+	insertedID, isInserted, err := insertNotification(ctx, r.Pool, userID, actorID, notifType, entityID, content)
+	if err != nil {
+		return err
 	}
 
-	if r.PushSender != nil {
-		// Suppress push notification spam if reaction emoji was simply changed or updated
-		if notifType == "like" && !isInserted {
-			return nil
-		}
+	r.SendPushForNotification(ctx, userID, actorID, notifType, insertedID, entityID, content, isInserted)
+	return nil
+}
+
+// SendPushForNotification dispatches the Web Push payload for an already-persisted notification.
+func (r Notifications) SendPushForNotification(ctx context.Context, userID, actorID, notifType, insertedID string, entityID, content *string, isInserted bool) {
+	if r.Pool == nil || r.PushSender == nil || userID == actorID {
+		return
+	}
+	// Suppress push notification spam if reaction emoji was simply changed or updated
+	if notifType == "like" && !isInserted {
+		return
+	}
 
 		var actorName string
 		var notifyReactions, notifyComments, notifyFriendRequests bool
@@ -184,11 +214,8 @@ func (r Notifications) Create(ctx context.Context, userID, actorID, notifType st
 				}
 			}
 
-			_ = r.PushSender.SendToUser(ctx, userID, payload)
-		}
+		_ = r.PushSender.SendToUser(ctx, userID, payload)
 	}
-
-	return nil
 }
 
 func (r Notifications) NotifyNewPost(ctx context.Context, authorID string, entry models.Entry) error {

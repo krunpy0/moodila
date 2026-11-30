@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/react'
+import { scrubSentryBreadcrumb, scrubSentryEvent } from './utils/inviteSanitizer'
 
 /**
  * Initialize Sentry error monitoring and performance tracing.
@@ -58,6 +59,12 @@ export function initSentry() {
       /Failed to fetch dynamically imported module/i,
       /error loading dynamically imported module/i,
     ],
+    beforeBreadcrumb(breadcrumb) {
+      return scrubSentryBreadcrumb(breadcrumb)
+    },
+    beforeSendTransaction(event) {
+      return scrubSentryEvent(event)
+    },
     beforeSend(event, hint) {
       // 1. Drop events when client is offline
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -100,7 +107,7 @@ export function initSentry() {
         return null
       }
 
-      return event
+      return scrubSentryEvent(event)
     },
   })
 }

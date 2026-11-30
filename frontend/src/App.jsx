@@ -80,6 +80,7 @@ const EntrySearch = lazy(() => import("./pages/EntrySearch"));
 const Calendar = lazy(() => import("./pages/Calendar"));
 const Stats = lazy(() => import("./pages/Stats"));
 const Friends = lazy(() => import("./pages/Friends"));
+const Invite = lazy(() => import("./pages/Invite"));
 const Feed = lazy(() => import("./pages/Feed"));
 const Profile = lazy(() => import("./pages/Profile"));
 const FriendProfile = lazy(() => import("./pages/FriendProfile"));
@@ -105,6 +106,8 @@ export default function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/verify-email" element={<VerifyEmail />} />
+            <Route path="/invite/:token" element={<Invite />} />
+            <Route path="/invite" element={<Invite />} />
             <Route
               path="/account/confirm-delete"
               element={<ConfirmAccountDeletion />}
