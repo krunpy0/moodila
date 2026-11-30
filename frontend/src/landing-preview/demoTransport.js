@@ -14,20 +14,24 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
     { id: "demo-friend-2", username: "leo", display_name: language === "ru" ? "Лёва" : "Leo", hide_by_default: false },
   ];
   const supportPreferences = ["listen", "advice", "", "no_discussion", "reach_out", ""];
+  const posts = language === "ru" ? [
+    "Сегодня пошла на работу пешком и взяла кофе в кофейне у парка. Обычно утром пролетаю мимо, а тут даже успела допить по дороге.",
+    "Наконец встретились с подругой после работы. Несколько недель переносили, а сегодня просидели до закрытия.",
+    "Приготовила ужин и включила старый фильм. Первый вечер за неделю, когда никуда не надо бежать.",
+    "В автобусе пропустил свою остановку. Шёл обратно и всё ещё прокручивал в голове разговор с работы.",
+    "Сегодня нашёл в куртке билет с нашего концерта. Достал наушники и по дороге домой переслушал весь альбом. Если кто помнит тот вечер, напишите.",
+    "Поменял струны на гитаре. Пока настраивал, вспомнил песню, которую играл в школе. Пальцы ещё помнят.",
+  ] : [
+    "Walked to work and got coffee from the little place by the park. I usually rush past it, but today I had time to finish my coffee on the way.",
+    "Finally met up with a friend after work. We'd been rescheduling for weeks and ended up staying until they closed.",
+    "Made dinner and put on an old movie. First evening all week I didn't have to rush anywhere.",
+    "Missed my stop on the bus. Walked back, still replaying a conversation from work in my head.",
+    "Found an old concert ticket in my jacket and played the whole album on the way home. If you remember that night, send me a message.",
+    "Changed the strings on my guitar. While I was tuning it, I remembered a song I used to play in school. My fingers still know it.",
+  ];
   const feed = friends.flatMap((friend, friendIndex) => Array.from({ length: 3 }, (_, index) => {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - index);
     const key = dateKey(date);
-    const russianPosts = [
-      ["Утро началось без спешки", "Прошёлся пешком до работы и заодно забрал кофе в маленькой кофейне у парка."],
-      ["Наконец увиделись", "Давно собирались встретиться. Хорошо, что сегодня получилось просто посидеть и поговорить."],
-      ["Тихий вечер дома", "Приготовил ужин, включил старый фильм и впервые за неделю никуда не торопился."],
-    ];
-    const englishPosts = [
-      ["A slower start to the morning", "Walked to work and picked up coffee from the little place by the park."],
-      ["We finally caught up", "We had been trying to meet for weeks. Glad we could sit down and talk without rushing."],
-      ["A quiet evening at home", "Made dinner, put on an old film, and let myself have nowhere else to be."],
-    ];
-    const [title, text] = (language === "ru" ? russianPosts : englishPosts)[(index + friendIndex) % 3];
     const slot = friendIndex * 3 + index;
     const reactions = slot === 0
       ? [{ reaction: "❤️", count: 2 }, { reaction: "👏", count: 1 }]
@@ -40,7 +44,7 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
       created_at: new Date(date.getTime() - (friendIndex + 1) * 3600000).toISOString(),
       mood: [4, 5, 3][(index + friendIndex) % 3], tags: ["Calm", "Friends"],
       support_preference: supportPreferences[slot],
-      text: `${title}. ${text}`, is_hidden: false, photo_url: null, audio_url: null,
+      text: posts[slot], is_hidden: false, photo_url: null, audio_url: null,
       author: friend,
       reactions,
       my_reactions: myReactions,
