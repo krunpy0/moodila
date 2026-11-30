@@ -97,7 +97,7 @@ func TestStrictExtractKey(t *testing.T) {
 	})
 }
 
-func TestCleanURL(t *testing.T) {
+func TestCleanOwnedURL(t *testing.T) {
 	s := S3{
 		PublicBaseURL: "https://moodila-uploads.s3.eu-central-003.backblazeb2.com",
 		Bucket:        "moodila-uploads",
@@ -105,7 +105,7 @@ func TestCleanURL(t *testing.T) {
 
 	t.Run("Relative Key Preserved", func(t *testing.T) {
 		in := "user-123/2026/08/abc.jpg"
-		res := s.CleanURL(&in)
+		res := s.CleanOwnedURL(in, "user-123")
 		if res == nil || *res != "user-123/2026/08/abc.jpg" {
 			t.Errorf("got %v, want %q", res, "user-123/2026/08/abc.jpg")
 		}
@@ -113,7 +113,7 @@ func TestCleanURL(t *testing.T) {
 
 	t.Run("Current Public Base URL Cleaned To Relative Key", func(t *testing.T) {
 		in := "https://moodila-uploads.s3.eu-central-003.backblazeb2.com/user-123/2026/08/abc.jpg?X-Amz-Signature=123"
-		res := s.CleanURL(&in)
+		res := s.CleanOwnedURL(in, "user-123")
 		if res == nil || *res != "user-123/2026/08/abc.jpg" {
 			t.Errorf("got %v, want %q", res, "user-123/2026/08/abc.jpg")
 		}
@@ -121,7 +121,7 @@ func TestCleanURL(t *testing.T) {
 
 	t.Run("Rejects Legacy Supabase URL", func(t *testing.T) {
 		in := "https://amnpytvtzvcgyqmsmrvp.supabase.co/storage/v1/object/public/entry-photos/user-123/2026/08/abc.jpg"
-		res := s.CleanURL(&in)
+		res := s.CleanOwnedURL(in, "user-123")
 		if res != nil {
 			t.Errorf("expected nil for legacy Supabase URL on write, got %q", *res)
 		}
@@ -145,7 +145,7 @@ func TestResolveAccessURL(t *testing.T) {
 	key := "user-1/2026/08/photo.jpg"
 
 	t.Run("Public Mode Builds Full URL From Relative Key", func(t *testing.T) {
-		res := sPublic.ResolveAccessURL(&key)
+		res := sPublic.ResolveAccessURL(&key, "user-1")
 		want := "https://moodila-uploads.s3.eu-central-003.backblazeb2.com/user-1/2026/08/photo.jpg"
 		if res == nil || *res != want {
 			t.Errorf("got %v, want %q", res, want)
@@ -153,7 +153,7 @@ func TestResolveAccessURL(t *testing.T) {
 	})
 
 	t.Run("Private Mode Generates Presigned GET From Relative Key", func(t *testing.T) {
-		res := sPrivate.ResolveAccessURL(&key)
+		res := sPrivate.ResolveAccessURL(&key, "user-1")
 		if res == nil {
 			t.Fatal("got nil resolved URL")
 		}
@@ -166,14 +166,60 @@ func TestResolveAccessURL(t *testing.T) {
 	})
 
 	t.Run("Nil or Empty Input", func(t *testing.T) {
-		if res := sPublic.ResolveAccessURL(nil); res != nil {
+		if res := sPublic.ResolveAccessURL(nil, "user-1"); res != nil {
 			t.Errorf("expected nil for nil input, got %v", res)
 		}
 		emptyStr := ""
-		if res := sPublic.ResolveAccessURL(&emptyStr); res != nil {
+		if res := sPublic.ResolveAccessURL(&emptyStr, "user-1"); res != nil {
 			t.Errorf("expected nil for empty input, got %v", res)
 		}
 	})
+}
+
+func TestMediaReferencesRequireRecordOwner(t *testing.T) {
+	s := S3{
+		IsPrivate: true, Endpoint: "https://s3.example.test", Bucket: "photos",
+		AccessKeyID: "test-key", SecretAccessKey: "test-secret",
+	}
+	const ownerID = "user-1"
+	for _, key := range []string{
+		"user-10/2026/08/photo.jpg",
+		"user-2/audio/2026/08/note.ogg",
+		"user-1/2026/08/../photo.jpg",
+		"user-1/2026/08/%252E/photo.jpg",
+	} {
+		if got := s.CleanOwnedURL(key, ownerID); got != nil {
+			t.Errorf("stored invalid media reference %q", key)
+		}
+		if got := s.CleanAvatarURL(key, ownerID); got != nil {
+			t.Errorf("stored invalid avatar reference %q", key)
+		}
+		if got := s.ResolveAccessURL(&key, ownerID); got != nil {
+			t.Errorf("resolved invalid stored media reference %q", key)
+		}
+		if got := s.ResolveAvatarURL(&key, ownerID); got != nil {
+			t.Errorf("resolved invalid stored avatar reference %q", key)
+		}
+	}
+
+	upload, err := s.PrepareAudioUpload(ownerID, "note.ogg", "audio/ogg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key := s.CleanOwnedURL(upload.PhotoURL, ownerID); key == nil || *key != upload.ObjectKey {
+		t.Fatal("could not normalize the owner's audio upload URL")
+	}
+	storedAvatar := "avatars/avatar1.jpg"
+	const avatarPath = "/avatars/avatar1.jpg"
+	if got := s.CleanAvatarURL(avatarPath, ownerID); got == nil || *got != avatarPath {
+		t.Fatal("could not select the built-in avatar")
+	}
+	if got := s.ResolveAvatarURL(&storedAvatar, ownerID); got == nil || *got != avatarPath {
+		t.Fatal("could not resolve the existing built-in avatar")
+	}
+	if got := s.ResolveAccessURL(&storedAvatar, ownerID); got != nil {
+		t.Fatal("accepted a built-in avatar as an entry attachment")
+	}
 }
 
 func TestS3_CustomClientAndTimeout(t *testing.T) {

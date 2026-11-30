@@ -82,7 +82,7 @@ func (s S3) PrepareUpload(userID, filename, contentType string) (PreparedUpload,
 	}
 	objectKey := path.Join(userID, now.Format("2006/01"), hex.EncodeToString(random)+ext)
 	photoURL := s.publicURL(objectKey)
-	if resolved := s.ResolveAccessURL(&objectKey); resolved != nil {
+	if resolved := s.ResolveAccessURL(&objectKey, userID); resolved != nil {
 		photoURL = *resolved
 	}
 	return PreparedUpload{ObjectKey: objectKey, PhotoURL: photoURL}, nil
@@ -106,7 +106,7 @@ func (s S3) PrepareAudioUpload(userID, filename, contentType string) (PreparedUp
 	}
 	objectKey := path.Join(userID, "audio", now.Format("2006/01"), hex.EncodeToString(random)+ext)
 	audioURL := s.publicURL(objectKey)
-	if resolved := s.ResolveAccessURL(&objectKey); resolved != nil {
+	if resolved := s.ResolveAccessURL(&objectKey, userID); resolved != nil {
 		audioURL = *resolved
 	}
 	return PreparedUpload{ObjectKey: objectKey, PhotoURL: audioURL}, nil
@@ -273,7 +273,7 @@ func (s S3) ExtractObjectKey(rawTarget, userID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !strings.HasPrefix(key, userID+"/") {
+	if !ownedObjectKey(key, userID) {
 		return "", fmt.Errorf("object key does not belong to user")
 	}
 	return key, nil
@@ -294,57 +294,85 @@ func (s S3) PresignGet(objectKey string, ttl time.Duration) (string, error) {
 	return s.presign("GET", objectKey, "", ttl, now)
 }
 
-// ResolveAccessURL converts a relative key into an accessible Backblaze URL (public CDN or presigned GET).
-func (s S3) ResolveAccessURL(rawURL *string) *string {
+// ResolveAccessURL returns a URL only for a stored key in the record owner's namespace.
+func (s S3) ResolveAccessURL(rawURL *string, ownerID string) *string {
 	if rawURL == nil {
 		return nil
 	}
-	val := strings.TrimSpace(*rawURL)
-	if val == "" {
+	key := strings.TrimPrefix(strings.TrimSpace(*rawURL), "/")
+	if !ownedObjectKey(key, ownerID) {
 		return nil
-	}
-	if strings.HasPrefix(val, "/avatars/") {
-		return &val
-	}
-	if strings.HasPrefix(val, "http://") || strings.HasPrefix(val, "https://") || strings.HasPrefix(val, "storage/v1/object/public/") {
-		log.Printf("ERROR: unmigrated full URL or legacy path found in database/input: %s", val)
-		return &val
-	}
-	key, err := s.ExtractKey(val)
-	if err != nil {
-		log.Printf("ERROR: failed to parse object key %q: %v", val, err)
-		return &val
 	}
 	if s.IsPrivate {
 		signed, err := s.PresignGet(key, defaultSignedURLLifetime)
 		if err != nil {
 			log.Printf("ERROR: failed to presign GET for key %q: %v", key, err)
-			return &val
+			return nil
 		}
 		return &signed
 	}
 	pub := s.publicURL(key)
 	if pub == "" {
-		return &val
+		return nil
 	}
 	return &pub
 }
 
-// CleanURL strips hosts and query parameters, returning a clean relative key for database storage.
-func (s S3) CleanURL(rawURL *string) *string {
-	if rawURL == nil {
+func ownedObjectKey(key, ownerID string) bool {
+	suffix, ok := strings.CutPrefix(key, ownerID+"/")
+	if ownerID == "" || !ok {
+		return false
+	}
+	for _, segment := range strings.Split(suffix, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
+		for _, c := range segment {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+				c == '.' || c == '-' || c == '_') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func systemAvatar(value string) *string {
+	relativePath := strings.TrimPrefix(value, "/")
+	switch relativePath {
+	case "avatars/avatar1.jpg", "avatars/avatar2.jpg", "avatars/avatar3.jpg":
+		absolutePath := "/" + relativePath
+		return &absolutePath
+	default:
 		return nil
 	}
-	val := strings.TrimSpace(*rawURL)
-	if val == "" {
-		return nil
+}
+
+// ResolveAvatarURL also accepts the built-in avatars served by the app.
+func (s S3) ResolveAvatarURL(rawURL *string, ownerID string) *string {
+	if rawURL != nil {
+		if avatar := systemAvatar(strings.TrimSpace(*rawURL)); avatar != nil {
+			return avatar
+		}
 	}
-	key, err := s.ExtractKeyFromInput(val)
+	return s.ResolveAccessURL(rawURL, ownerID)
+}
+
+// CleanOwnedURL normalizes an upload reference and requires it to belong to the user.
+func (s S3) CleanOwnedURL(rawURL, ownerID string) *string {
+	key, err := s.ExtractObjectKey(rawURL, ownerID)
 	if err != nil {
-		log.Printf("warning: CleanURL failed for input %q: %v", val, err)
 		return nil
 	}
 	return &key
+}
+
+// CleanAvatarURL also accepts the built-in avatars.
+func (s S3) CleanAvatarURL(rawURL, ownerID string) *string {
+	if avatar := systemAvatar(strings.TrimSpace(rawURL)); avatar != nil {
+		return avatar
+	}
+	return s.CleanOwnedURL(rawURL, ownerID)
 }
 
 func (s S3) presignPut(objectKey, contentType string, now time.Time) (string, error) {

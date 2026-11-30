@@ -105,7 +105,7 @@ func (h Moderation) ListBlocked(c *gin.Context) {
 	}
 
 	for i := range list {
-		list[i].AvatarURL = h.Storage.ResolveAccessURL(list[i].AvatarURL)
+		list[i].AvatarURL = h.Storage.ResolveAvatarURL(list[i].AvatarURL, list[i].ID)
 	}
 
 	c.JSON(http.StatusOK, list)
@@ -214,9 +214,9 @@ func (h Moderation) ListReportsAdmin(c *gin.Context) {
 	}
 
 	for i := range reports {
-		reports[i].EntryPhotoURL = h.Storage.ResolveAccessURL(reports[i].EntryPhotoURL)
-		reports[i].EntryAudioURL = h.Storage.ResolveAccessURL(reports[i].EntryAudioURL)
-		reports[i].ReportedAvatarURL = h.Storage.ResolveAccessURL(reports[i].ReportedAvatarURL)
+		reports[i].EntryPhotoURL = h.Storage.ResolveAccessURL(reports[i].EntryPhotoURL, reports[i].EntryAuthorID)
+		reports[i].EntryAudioURL = h.Storage.ResolveAccessURL(reports[i].EntryAudioURL, reports[i].EntryAuthorID)
+		reports[i].ReportedAvatarURL = h.Storage.ResolveAvatarURL(reports[i].ReportedAvatarURL, reports[i].ReportedUserID)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"reports": reports})

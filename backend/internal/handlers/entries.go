@@ -55,6 +55,7 @@ func (h Entries) Save(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON"})
 		return
 	}
+	userID := c.GetString("userID")
 	input.Date = strings.TrimSpace(input.Date)
 	input.Text = strings.TrimSpace(input.Text)
 	if input.PhotoURL != nil {
@@ -65,9 +66,9 @@ func (h Entries) Save(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "photo_url is too long"})
 			return
 		} else {
-			cleaned := h.Storage.CleanURL(&photoURL)
+			cleaned := h.Storage.CleanOwnedURL(photoURL, userID)
 			if cleaned == nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "photo_url must be a valid key or URL"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "photo_url must refer to your own upload"})
 				return
 			}
 			input.PhotoURL = cleaned
@@ -81,9 +82,9 @@ func (h Entries) Save(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "audio_url is too long"})
 			return
 		} else {
-			cleaned := h.Storage.CleanURL(&audioURL)
+			cleaned := h.Storage.CleanOwnedURL(audioURL, userID)
 			if cleaned == nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "audio_url must be a valid key or URL"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "audio_url must refer to your own upload"})
 				return
 			}
 			input.AudioURL = cleaned
@@ -104,7 +105,6 @@ func (h Entries) Save(c *gin.Context) {
 		return
 	}
 
-	userID := c.GetString("userID")
 	var overrides []models.EntryFriendOverride
 	if input.FriendOverrides != nil {
 		seen := make(map[string]bool)
@@ -162,16 +162,16 @@ func (h Entries) Save(c *gin.Context) {
 }
 
 func (h Entries) resolveEntry(e models.Entry) models.Entry {
-	e.PhotoURL = h.Storage.ResolveAccessURL(e.PhotoURL)
-	e.AudioURL = h.Storage.ResolveAccessURL(e.AudioURL)
+	e.PhotoURL = h.Storage.ResolveAccessURL(e.PhotoURL, e.UserID)
+	e.AudioURL = h.Storage.ResolveAccessURL(e.AudioURL, e.UserID)
 	return e
 }
 
-func (h Entries) resolveCalendarEntries(entries []models.CalendarEntry) []models.CalendarEntry {
+func (h Entries) resolveCalendarEntries(entries []models.CalendarEntry, ownerID string) []models.CalendarEntry {
 	out := make([]models.CalendarEntry, len(entries))
 	for i, e := range entries {
-		e.PhotoURL = h.Storage.ResolveAccessURL(e.PhotoURL)
-		e.AudioURL = h.Storage.ResolveAccessURL(e.AudioURL)
+		e.PhotoURL = h.Storage.ResolveAccessURL(e.PhotoURL, ownerID)
+		e.AudioURL = h.Storage.ResolveAccessURL(e.AudioURL, ownerID)
 		out[i] = e
 	}
 	return out
@@ -201,7 +201,7 @@ func (h Entries) Me(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load entries"})
 			return
 		}
-		c.JSON(http.StatusOK, h.resolveCalendarEntries(entries))
+		c.JSON(http.StatusOK, h.resolveCalendarEntries(entries, c.GetString("userID")))
 		return
 	}
 
@@ -289,7 +289,7 @@ func (h Entries) Friend(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load friend entries"})
 		return
 	}
-	c.JSON(http.StatusOK, h.resolveCalendarEntries(entries))
+	c.JSON(http.StatusOK, h.resolveCalendarEntries(entries, strings.ToLower(friendID)))
 }
 
 func (h Entries) Visibility(c *gin.Context) {

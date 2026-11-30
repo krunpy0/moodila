@@ -51,15 +51,15 @@ type friendProfileResponse struct {
 }
 
 func (h Users) resolveUser(u models.User) models.User {
-	u.AvatarURL = h.Storage.ResolveAccessURL(u.AvatarURL)
+	u.AvatarURL = h.Storage.ResolveAvatarURL(u.AvatarURL, u.ID)
 	return u
 }
 
 func (h Users) resolveEntries(entries []models.Entry) []models.Entry {
 	out := make([]models.Entry, len(entries))
 	for i, e := range entries {
-		e.PhotoURL = h.Storage.ResolveAccessURL(e.PhotoURL)
-		e.AudioURL = h.Storage.ResolveAccessURL(e.AudioURL)
+		e.PhotoURL = h.Storage.ResolveAccessURL(e.PhotoURL, e.UserID)
+		e.AudioURL = h.Storage.ResolveAccessURL(e.AudioURL, e.UserID)
 		out[i] = e
 	}
 	return out
@@ -68,7 +68,7 @@ func (h Users) resolveEntries(entries []models.Entry) []models.Entry {
 func (h Users) resolveFriendUsers(friends []models.FriendUser) []models.FriendUser {
 	out := make([]models.FriendUser, len(friends))
 	for i, f := range friends {
-		f.AvatarURL = h.Storage.ResolveAccessURL(f.AvatarURL)
+		f.AvatarURL = h.Storage.ResolveAvatarURL(f.AvatarURL, f.ID)
 		out[i] = f
 	}
 	return out
@@ -143,9 +143,9 @@ func (h Users) UpdateMe(c *gin.Context) {
 			empty := ""
 			input.AvatarURL = &empty
 		} else {
-			cleaned := h.Storage.CleanURL(&avatar)
+			cleaned := h.Storage.CleanAvatarURL(avatar, c.GetString("userID"))
 			if cleaned == nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "avatar_url must be a valid key or URL"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "avatar_url must refer to your own upload or a built-in avatar"})
 				return
 			}
 			input.AvatarURL = cleaned
@@ -237,7 +237,7 @@ func (h Users) FriendProfile(c *gin.Context) {
 			ID:          user.ID,
 			Username:    user.Username,
 			DisplayName: user.DisplayName,
-			AvatarURL:   h.Storage.ResolveAccessURL(user.AvatarURL),
+			AvatarURL:   h.Storage.ResolveAvatarURL(user.AvatarURL, user.ID),
 			CreatedAt:   user.CreatedAt,
 		},
 		Entries: h.resolveEntries(recent),

@@ -112,14 +112,10 @@ func (h Storage) SignUpload(c *gin.Context) {
 		return
 	}
 
-	photoURL := prepared.PhotoURL
-	if resolved := h.Storage.ResolveAccessURL(&prepared.ObjectKey); resolved != nil {
-		photoURL = *resolved
-	}
 	base := h.getUploadBaseURL(c)
 	c.JSON(http.StatusOK, storage.Upload{
 		UploadURL: base + "/storage/entry-photos/upload/" + signed,
-		PhotoURL:  photoURL,
+		PhotoURL:  prepared.PhotoURL,
 	})
 }
 
@@ -591,14 +587,10 @@ func (h Storage) SignAudioUpload(c *gin.Context) {
 		return
 	}
 
-	audioURL := prepared.PhotoURL
-	if resolved := h.Storage.ResolveAccessURL(&prepared.ObjectKey); resolved != nil {
-		audioURL = *resolved
-	}
 	base := h.getUploadBaseURL(c)
 	c.JSON(http.StatusOK, storage.AudioUpload{
 		UploadURL: base + "/storage/entry-photos/upload/" + signed, // Reuse upload proxy endpoint!
-		AudioURL:  audioURL,
+		AudioURL:  prepared.PhotoURL,
 	})
 }
 

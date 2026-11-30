@@ -32,6 +32,7 @@ type AdminReportItem struct {
 	CreatedAt           time.Time `json:"created_at"`
 
 	// Entry details
+	EntryAuthorID      string   `json:"-"`
 	EntryDate          *string  `json:"entry_date,omitempty"`
 	EntryMood          *int     `json:"entry_mood,omitempty"`
 	EntryText          *string  `json:"entry_text,omitempty"`

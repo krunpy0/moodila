@@ -47,7 +47,7 @@ type setVisibilityDefaultInput struct {
 func (h Friends) resolveFriendUsers(users []models.FriendUser) []models.FriendUser {
 	out := make([]models.FriendUser, len(users))
 	for i, u := range users {
-		u.AvatarURL = h.Storage.ResolveAccessURL(u.AvatarURL)
+		u.AvatarURL = h.Storage.ResolveAvatarURL(u.AvatarURL, u.ID)
 		out[i] = u
 	}
 	return out
@@ -65,7 +65,7 @@ func (h Friends) GetVisibilityDefaults(c *gin.Context) {
 		return
 	}
 	for i := range friends {
-		friends[i].AvatarURL = h.Storage.ResolveAccessURL(friends[i].AvatarURL)
+		friends[i].AvatarURL = h.Storage.ResolveAvatarURL(friends[i].AvatarURL, friends[i].ID)
 	}
 	c.JSON(http.StatusOK, friends)
 }

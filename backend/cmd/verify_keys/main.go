@@ -81,7 +81,10 @@ func main() {
 	}
 
 	relKey := "c4dee056-c5a2-4430-b612-de55ff6724bf/2026/08/c00a4c6b08097ed75fe1b4358c678333.jpg"
-	resolved := s.ResolveAccessURL(&relKey)
+	resolved := s.ResolveAccessURL(&relKey, "c4dee056-c5a2-4430-b612-de55ff6724bf")
+	if resolved == nil {
+		log.Fatal("URL Builder did not resolve the sample object key")
+	}
 	fmt.Printf("Key:      %s\nResolved: %s\n", relKey, *resolved)
 
 	want := "https://moodila-uploads.s3.eu-central-003.backblazeb2.com/c4dee056-c5a2-4430-b612-de55ff6724bf/2026/08/c00a4c6b08097ed75fe1b4358c678333.jpg"

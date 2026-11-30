@@ -87,6 +87,7 @@ func (r Reports) ListAdmin(ctx context.Context, status string, limit, offset int
 				WHEN r.entity_type = 'comment' THEN COALESCE(c.text, '')
 				ELSE ''
 			END AS content_snippet,
+			COALESCE(e.user_id::text, ''),
 			e.date::text,
 			e.mood,
 			e.text,
@@ -135,6 +136,7 @@ func (r Reports) ListAdmin(ctx context.Context, status string, limit, offset int
 			&item.Details,
 			&item.Status,
 			&item.ContentSnippet,
+			&item.EntryAuthorID,
 			&item.EntryDate,
 			&item.EntryMood,
 			&item.EntryText,

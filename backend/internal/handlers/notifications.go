@@ -46,7 +46,7 @@ func (h Notifications) List(c *gin.Context) {
 		return
 	}
 	for i := range list {
-		list[i].ActorAvatarURL = h.Storage.ResolveAccessURL(list[i].ActorAvatarURL)
+		list[i].ActorAvatarURL = h.Storage.ResolveAvatarURL(list[i].ActorAvatarURL, list[i].ActorID)
 	}
 	c.JSON(http.StatusOK, list)
 }

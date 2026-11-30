@@ -57,9 +57,9 @@ func (h Feed) List(c *gin.Context) {
 	}
 
 	for i := range entries {
-		entries[i].PhotoURL = h.Storage.ResolveAccessURL(entries[i].PhotoURL)
-		entries[i].AudioURL = h.Storage.ResolveAccessURL(entries[i].AudioURL)
-		entries[i].Author.AvatarURL = h.Storage.ResolveAccessURL(entries[i].Author.AvatarURL)
+		entries[i].PhotoURL = h.Storage.ResolveAccessURL(entries[i].PhotoURL, entries[i].Author.ID)
+		entries[i].AudioURL = h.Storage.ResolveAccessURL(entries[i].AudioURL, entries[i].Author.ID)
+		entries[i].Author.AvatarURL = h.Storage.ResolveAvatarURL(entries[i].Author.AvatarURL, entries[i].Author.ID)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -128,7 +128,7 @@ func (h Feed) GetReactions(c *gin.Context) {
 		return
 	}
 	for i := range reactors {
-		reactors[i].AvatarURL = h.Storage.ResolveAccessURL(reactors[i].AvatarURL)
+		reactors[i].AvatarURL = h.Storage.ResolveAvatarURL(reactors[i].AvatarURL, reactors[i].UserID)
 	}
 	c.JSON(http.StatusOK, reactors)
 }
@@ -155,7 +155,7 @@ func (h Feed) GetComments(c *gin.Context) {
 		return
 	}
 	for i := range comments {
-		comments[i].Author.AvatarURL = h.Storage.ResolveAccessURL(comments[i].Author.AvatarURL)
+		comments[i].Author.AvatarURL = h.Storage.ResolveAvatarURL(comments[i].Author.AvatarURL, comments[i].Author.ID)
 	}
 	c.JSON(http.StatusOK, comments)
 }
@@ -202,7 +202,7 @@ func (h Feed) AddComment(c *gin.Context) {
 		_ = h.Notifications.Create(c.Request.Context(), ownerID, c.GetString("userID"), "comment", &entryID, &text)
 	}
 
-	comment.Author.AvatarURL = h.Storage.ResolveAccessURL(comment.Author.AvatarURL)
+	comment.Author.AvatarURL = h.Storage.ResolveAvatarURL(comment.Author.AvatarURL, comment.Author.ID)
 	c.JSON(http.StatusOK, comment)
 }
 
