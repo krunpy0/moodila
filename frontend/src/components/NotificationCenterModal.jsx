@@ -2,6 +2,7 @@ import ErrorNotice from './ErrorNotice'
 import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   useNotificationsQuery,
@@ -187,7 +188,7 @@ export default function NotificationCenterModal({ isOpen, onClose }) {
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-start justify-center bg-inverse-surface/56 pt-[max(3rem,calc(env(safe-area-inset-top,0px)+1rem))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
       onClick={onClose}
@@ -474,6 +475,7 @@ export default function NotificationCenterModal({ isOpen, onClose }) {
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
       />
-    </div>
+    </div>,
+    document.body
   )
 }

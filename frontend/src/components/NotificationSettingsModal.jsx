@@ -1,6 +1,7 @@
 import ErrorNotice from './ErrorNotice'
 import { errorMessage } from '../utils/errorFeedback'
 import { useRef, useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useNotificationSettingsQuery, useUpdateNotificationSettingsMutation } from '../api/queries'
 import { getPushSubscriptionState, subscribeToPushNotifications, unsubscribeFromPushNotifications } from '../api/push'
 import { useLanguage } from '../context/LanguageContext'
@@ -110,9 +111,9 @@ export default function NotificationSettingsModal({ isOpen, onClose }) {
     },
   ]
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/56 p-container-margin pt-[max(1rem,calc(env(safe-area-inset-top,0px)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-inverse-surface/56 p-container-margin pt-[max(1rem,calc(env(safe-area-inset-top,0px)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -245,6 +246,7 @@ export default function NotificationSettingsModal({ isOpen, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
