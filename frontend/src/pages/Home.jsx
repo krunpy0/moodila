@@ -51,6 +51,11 @@ export default function Home() {
     [monthEntries, secondaryEntries],
   );
 
+  const showWelcome =
+    profileQuery.isSuccess &&
+    profileQuery.data?.recent_entries?.length === 0 &&
+    allEntries.length === 0;
+
   const summary = (!summaryQuery.isError && summaryQuery.data) || {
     entry_count: 0,
     dominant_mood: null,
@@ -166,7 +171,7 @@ export default function Home() {
             <div className="space-y-lg lg:grid lg:grid-cols-12 lg:gap-8 lg:space-y-0 lg:items-start">
               {/* Left Column: Hero Greeting, Week Mood, Recent Logs */}
               <div className="lg:col-span-7 space-y-lg flex flex-col justify-between">
-                {summary.entry_count === 0 && (
+                {showWelcome && (
                   <section className="winter-snow rounded-2xl bg-surface-container-lowest p-lg lg:p-8 shadow-card border border-primary/20 space-y-sm animate-in fade-in">
                     <div className="flex items-center gap-sm">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-primary">
