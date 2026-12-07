@@ -1,7 +1,7 @@
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useState, useEffect, useMemo, useRef, useId } from "react";
-import { useNavigate } from "react-router-dom";
-import { useStatsQuery } from "../api/queries";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useStatsQuery, useTagStatsQuery } from "../api/queries";
 import AppLayout from "../components/AppLayout";
 import ErrorNotice from "../components/ErrorNotice";
 import MoodIcon from "../components/MoodIcon";
@@ -11,9 +11,12 @@ import { StatsSkeleton } from "../components/skeleton/PageSkeletons";
 import { safeNavigateBack } from "../utils/navigation";
 import { getLocalDate } from "../api/client";
 import { haptics } from "../utils/haptics";
+import { calendarDateLink, parseCalendarDate, statsPointLink, statsSearchLink } from "../utils/calendarStats";
 
 const CARD_SURFACE =
   "rounded-2xl lg:rounded-xxl bg-surface-container-lowest border border-outline-variant/20 p-md sm:p-lg shadow-card";
+const DATA_LINK = "inline-flex min-h-11 items-center rounded-lg px-3 text-label-md font-semibold text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+const STATS_SEARCH_STATE = { fromStats: true };
 
 const moodBarColors = {
   5: "bg-mood-rad",
@@ -24,7 +27,9 @@ const moodBarColors = {
 };
 
 export default function Stats() {
-  const [period, setPeriod] = useState("month");
+  const [params, setParams] = useSearchParams();
+  const periodParam = params.get("period");
+  const period = ["week", "year"].includes(periodParam) ? periodParam : "month";
   const [activeHeatmapDay, setActiveHeatmapDay] = useState(null);
   const navigate = useNavigate();
   const { t, language } = useLanguage();
@@ -89,7 +94,11 @@ export default function Stats() {
                   type="button"
                   onClick={() => {
                     haptics.selection();
-                    setPeriod(p);
+                    setParams((current) => {
+                      const next = new URLSearchParams(current);
+                      next.set("period", p);
+                      return next;
+                    }, { replace: true });
                     setActiveHeatmapDay(null);
                   }}
                   aria-pressed={active}
@@ -236,6 +245,13 @@ export default function Stats() {
                         <p className="text-body-sm text-on-surface-variant leading-relaxed">
                           {getLocalizedInsightText(insight, t)}
                         </p>
+                        {insight.params?.tag && (
+                          <Link className={DATA_LINK + " self-start -ml-3"} state={STATS_SEARCH_STATE}
+                            to={statsSearchLink({ tag: insight.params.tag })}
+                            aria-label={t("stats.tagEntries", { tag: getLocalizedTag(insight.params.tag, t) })}>
+                            {t("stats.viewEntries")}
+                          </Link>
+                        )}
                       </li>
                     );
                   })}
@@ -306,6 +322,7 @@ export default function Stats() {
                 {t("stats.tagCorrelation")}
               </h2>
               <p className="mt-1 text-body-sm text-on-surface-variant">{t("stats.tagNote")}</p>
+              {(tagCorrelation.length > 0 || params.get("tag")) && <TagDetails tags={tagCorrelation} params={params} setParams={setParams} />}
 
               {(highestTag || lowestTag) && (
                 <dl className="mt-md grid grid-cols-1 sm:grid-cols-2 gap-sm">
@@ -429,11 +446,104 @@ export default function Stats() {
   );
 }
 
+function TagDetails({ tags, params, setParams }) {
+  const { t, formatDate } = useLanguage();
+  const tag = params.get("tag") || "";
+  const today = getLocalDate();
+  const start = parseCalendarDate(today);
+  start.setDate(start.getDate() - 29);
+  const startKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+  const from = params.get("from") ?? startKey;
+  const to = params.get("to") ?? today;
+  const validRange = Boolean(parseCalendarDate(from) && parseCalendarDate(to) && from <= to);
+  const result = useTagStatsQuery(tag, from, to, Boolean(tag && validRange));
+  const total = result.data?.counts.reduce((sum, count) => sum + count, 0);
+  const field = "mt-1 block min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-2 text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+  const update = (key, value) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    next.set(key, value);
+    return next;
+  }, { replace: true });
+
+  return (
+    <section className="mt-md rounded-xl bg-surface-container-low border border-outline-variant/20 p-md">
+      <label className="block text-label-md">
+        {t("stats.tagDetails")}
+        <select className={field} value={tag} onChange={(event) => update("tag", event.target.value)}>
+          <option value="">{t("stats.chooseTag")}</option>
+          {tag && !tags.some((item) => item.tag === tag) && <option value={tag}>#{getLocalizedTag(tag, t)}</option>}
+          {tags.map((item) => <option key={item.tag} value={item.tag}>#{getLocalizedTag(item.tag, t)}</option>)}
+        </select>
+      </label>
+      {tag && (
+        <>
+          <div className="mt-sm grid grid-cols-2 gap-xs">
+            <label className="min-w-0 text-label-md">{t("entrySearch.from")}
+              <input className={field} type="date" value={from} max={to || undefined} onChange={(event) => update("from", event.target.value)} />
+            </label>
+            <label className="min-w-0 text-label-md">{t("entrySearch.to")}
+              <input className={field} type="date" value={to} min={from || undefined} onChange={(event) => update("to", event.target.value)} />
+            </label>
+          </div>
+          {!validRange ? (
+            <p className="mt-sm text-body-sm text-on-surface-variant">{t("stats.chooseDateRange")}</p>
+          ) : result.isError ? (
+            <div className="mt-sm"><ErrorNotice error={result.error} onRetry={() => result.refetch()} retrying={result.isFetching} /></div>
+          ) : result.isPending ? (
+            <p className="mt-sm text-body-sm" role="status">{t("common.loading")}</p>
+          ) : (
+            <>
+              {total === 0 ? (
+                <p role="status" className="mt-sm text-body-sm text-on-surface-variant">{t("stats.emptyTagRange")}</p>
+              ) : (
+                <>
+                  <p className="mt-md text-body-md" aria-live="polite">{t("stats.totalEntries")}: <strong>{total}</strong></p>
+                  <ul className="mt-xs">
+                    {result.data.counts.map((count, index) => {
+                      const mood = index + 1;
+                      const row = (
+                        <>
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                            <span aria-hidden="true"><MoodIcon mood={mood} /></span>
+                            <span className="sr-only">{getMoodInfo(mood, t).label}</span>
+                          </span>
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-container-high" aria-hidden="true">
+                            <span className={`block h-full rounded-full ${moodBarColors[mood]}`} style={{ width: `${100 * count / total}%` }} />
+                          </span>
+                          <strong className="w-8 shrink-0 text-right tabular-nums">{count}</strong>
+                        </>
+                      );
+                      const rowClass = "flex min-h-11 items-center gap-xs rounded-lg px-2 text-body-sm";
+                      return <li key={mood}>
+                        {count > 0 ? (
+                          <Link className={`${rowClass} hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary`}
+                            state={STATS_SEARCH_STATE} to={statsSearchLink({ tag, from, to, mood })}>{row}</Link>
+                        ) : <div className={rowClass}>{row}</div>}
+                      </li>;
+                    })}
+                  </ul>
+                  {result.data.date && (
+                    <Link to={calendarDateLink(result.data.date)} state={STATS_SEARCH_STATE} className={DATA_LINK}>{formatDate(result.data.date)}</Link>
+                  )}
+                  {total > 1 && <p className="mt-sm text-body-sm">{t("stats.tagReflection")}</p>}
+                  <Link to={statsSearchLink({ tag, from, to })} state={STATS_SEARCH_STATE} className={DATA_LINK}>{t("stats.viewEntries")}</Link>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /* Mood Line Chart SVG Component */
 function MoodLineChart({ series, t }) {
+  const { formatDate } = useLanguage();
   const chartRef = useRef(null);
   const gradientId = useId();
   const [width, setWidth] = useState(360);
+  const hasSeries = series.length > 0;
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -443,9 +553,9 @@ function MoodLineChart({ series, t }) {
     });
     if (chartRef.current) observer.observe(chartRef.current);
     return () => observer.disconnect();
-  }, []);
+  }, [hasSeries]);
 
-  if (!series || series.length === 0) {
+  if (!hasSeries) {
     return null;
   }
 
@@ -488,13 +598,20 @@ function MoodLineChart({ series, t }) {
   };
 
   const isDense = total > 31;
+  const pointLabel = ({ date, mood }) => {
+    const options = { month: "long", year: "numeric" };
+    const label = date.length === 7
+      ? formatDate(`${date}-01`, options)
+      : formatDate(date, { ...options, day: "numeric" });
+    return `${label} · ${mood} / 5`;
+  };
 
   return (
     <div ref={chartRef} className="mt-md w-full">
       <svg
         viewBox={`0 0 ${width} 210`}
         className="w-full overflow-visible"
-        role="img"
+        role="group"
         aria-label={t("stats.moodDynamics")}
       >
         <title>{t("stats.moodDynamics")}</title>
@@ -552,15 +669,6 @@ function MoodLineChart({ series, t }) {
         {/* Data points & X-axis Labels */}
         {validPoints.map((pt, i) => (
           <g key={i}>
-            {pt.hasVal && (
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r={isDense ? "2.5" : "3.5"}
-                className="fill-surface-container-lowest stroke-primary"
-                strokeWidth="1.75"
-              />
-            )}
             {shouldShowLabel(i) && (
               <text
                 x={pt.x}
@@ -573,15 +681,29 @@ function MoodLineChart({ series, t }) {
             )}
           </g>
         ))}
-      </svg>
-      <dl className="sr-only">
-        {loggedPoints.map((point) => (
-          <div key={point.date}>
-            <dt>{point.date}</dt>
-            <dd>{point.mood} / 5</dd>
-          </div>
+        {loggedPoints.map((pt) => (
+          <Link key={pt.date} to={statsPointLink(pt.date)} state={STATS_SEARCH_STATE}
+            aria-label={pointLabel(pt)} className="group focus:outline-none">
+            <title>{pointLabel(pt)}</title>
+            <circle cx={pt.x} cy={pt.y} r={Math.min(22, Math.max(5, plotWidth / (2 * (total - 1 || 1))))} fill="transparent" />
+            <circle cx={pt.x} cy={pt.y} r={isDense ? 2.5 : 3.5}
+              className="fill-surface-container-lowest stroke-primary group-hover:fill-primary group-focus-visible:fill-primary group-focus-visible:stroke-[5px]"
+              strokeWidth="1.75" />
+          </Link>
         ))}
-      </dl>
+      </svg>
+      {loggedPoints.length > 0 && (
+        <details>
+          <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-label-md text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            {t("stats.chartEntries")}
+          </summary>
+          <ul className="flex flex-wrap gap-xs">
+            {loggedPoints.map((point) => (
+              <li key={point.date}><Link className={DATA_LINK} to={statsPointLink(point.date)} state={STATS_SEARCH_STATE}>{pointLabel(point)}</Link></li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -635,7 +757,13 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
   const scrollRef = useRef(null);
   const todayRef = useRef(null);
   const hasAutoScrolledRef = useRef(false);
+  const selectedCellRef = useRef(null);
+  const selectedActionRef = useRef(null);
   const { language } = useLanguage();
+
+  useEffect(() => {
+    if (activeDay && selectedCellRef.current) selectedActionRef.current?.focus();
+  }, [activeDay]);
 
   const monthsRu = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
   const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -797,8 +925,8 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
         <div
           className="grid gap-[3px] inline-grid select-none"
           style={{
-            gridTemplateColumns: `auto repeat(${weeks.length}, 24px)`,
-            gridTemplateRows: `auto repeat(7, 24px)`,
+            gridTemplateColumns: `auto repeat(${weeks.length}, 32px)`,
+            gridTemplateRows: `auto repeat(7, 32px)`,
           }}
         >
           {/* Sticky top-left corner */}
@@ -863,15 +991,17 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
                   title={`${formatDate(day.date)}${isToday ? ` (${t("common.today")})` : ""}: ${
                     hasMood ? `${day.mood}/5` : t("stats.noData")
                   }`}
-                  onClick={() => {
+                  onClick={(event) => {
                     haptics.selection();
+                    selectedCellRef.current = event.detail === 0 ? event.currentTarget : null;
+                    if (isSelected && selectedCellRef.current) selectedActionRef.current?.focus();
                     setActiveDay(day);
                   }}
                   style={{
                     gridRow: dIdx + 2,
                     gridColumn: wIdx + 2,
                   }}
-                  className={`h-6 w-6 rounded-[5px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                  className={`h-8 w-8 rounded-[5px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                     hasMood
                       ? moodColors[day.mood]
                       : "bg-surface-container-low border-outline-variant/20 dark:bg-surface-container/60 hover:border-outline-variant/60"
@@ -892,10 +1022,9 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
       {/* Selected Day Floating Detail */}
       {activeDay && (
         <div
-          role="status"
-          className="flex items-center justify-between gap-2 rounded-xl bg-surface-container-low border border-outline-variant/15 px-md py-sm text-body-sm"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low border border-outline-variant/15 px-md py-sm text-body-sm"
         >
-          <div className="flex items-center gap-sm min-w-0">
+          <div role="status" className="flex items-center gap-sm min-w-0">
             {activeDayMoodInfo ? (
               <span
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${activeDayMoodInfo.bg}`}
@@ -923,9 +1052,20 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
               )}
             </div>
           </div>
+          {activeDayMoodInfo && (
+            <Link ref={selectedActionRef} to={calendarDateLink(activeDay.date)} state={STATS_SEARCH_STATE} className={DATA_LINK}
+              aria-label={t("stats.openDatedEntry", { date: formatDate(activeDay.date) })}>
+              {t("stats.openEntry")}
+            </Link>
+          )}
           <button
+            ref={activeDayMoodInfo ? null : selectedActionRef}
             type="button"
-            onClick={() => setActiveDay(null)}
+            onClick={() => {
+              setActiveDay(null);
+              selectedCellRef.current?.focus();
+              selectedCellRef.current = null;
+            }}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={t("common.close")}
           >

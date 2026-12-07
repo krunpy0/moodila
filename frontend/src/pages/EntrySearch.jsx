@@ -1,6 +1,6 @@
 import ErrorNotice from '../components/ErrorNotice'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AppLayout from '../components/AppLayout'
 import MoodIcon from '../components/MoodIcon'
 import { useEntrySearchQuery, useEntrySearchTagsQuery } from '../api/queries'
@@ -15,6 +15,9 @@ export default function EntrySearch() {
   const { t, formatDate } = useLanguage()
   const copy = (key) => t(`entrySearch.${key}`)
   const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const replaceFilters = { replace: true, state }
   const query = params.get('q') || ''
   const [draft, setDraft] = useState(query)
   useEffect(() => { setDraft(query) }, [query])
@@ -40,16 +43,16 @@ export default function EntrySearch() {
       next.delete(key)
       if (value) next.set(key, value)
       return next
-    }, { replace: true })
+    }, replaceFilters)
   }
   const toggle = (key, value) => {
     const next = new URLSearchParams(params)
     const selected = next.getAll(key)
     next.delete(key)
     for (const item of selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]) next.append(key, item)
-    setParams(next, { replace: true })
+    setParams(next, replaceFilters)
   }
-  const reset = () => setParams(query ? { q: query } : {}, { replace: true })
+  const reset = () => setParams(query ? { q: query } : {}, replaceFilters)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const period = params.get('period') || (params.has('month') ? 'month' : params.has('from') || params.has('to') ? 'custom' : 'all')
   const changePeriod = (value) => {
@@ -60,7 +63,7 @@ export default function EntrySearch() {
       const now = new Date()
       next.set('month', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
     }
-    setParams(next, { replace: true })
+    setParams(next, replaceFilters)
   }
   const chips = [...params].filter(([key]) => key !== 'q' && key !== 'period').map(([key, value]) => ({
     key, value,
@@ -69,7 +72,13 @@ export default function EntrySearch() {
 
   return <AppLayout>
     <main className="mx-auto w-full max-w-4xl px-4 pb-32 pt-6 text-on-surface sm:px-8 lg:pb-12 lg:pt-10">
-      <Link to="/calendar" className={`${button} mb-4 -ml-4 text-primary`}><span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>{copy('back')}</Link>
+      {state?.fromStats ? (
+        <button type="button" onClick={() => navigate(-1)} className={`${button} mb-4 -ml-4 text-primary`}>
+          <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>{t('stats.title')}
+        </button>
+      ) : (
+        <Link to="/calendar" className={`${button} mb-4 -ml-4 text-primary`}><span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>{copy('back')}</Link>
+      )}
       <h1 className="mb-7 text-[28px] font-bold leading-tight tracking-tight sm:text-[36px]">{copy('title')}</h1>
       <p className="sr-only">{copy('subtitle')}</p>
       <form role="search" className="mb-5 flex items-center gap-3" onSubmit={(event) => { event.preventDefault(); update('q', draft.trim()) }}>
@@ -99,7 +108,7 @@ export default function EntrySearch() {
           {!result.isPending && !result.isError && entries.length === 0 && <div className="rounded-xl bg-surface-container-low p-6 text-center"><h2 className="text-title-md font-semibold">{copy('empty')}</h2><p className="mt-2 text-body-md text-on-surface-variant">{copy('emptyHint')}</p>{chips.length > 0 && <button onClick={reset} className={`${button} mt-4 text-primary underline`}>{copy('reset')}</button>}</div>}
           <div className="space-y-4">{entries.map((entry) => {
             const mood = getMoodInfo(entry.mood, t)
-            return <Link key={entry.id} to={`/entries/new?date=${entry.date}`} className={`group relative flex items-start gap-4 rounded-[24px] border ${mood.border} bg-surface-container-low p-5 transition-colors hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:gap-5 sm:p-6`}>
+            return <Link key={entry.id} to={`/entries/new?date=${entry.date}`} state={{ returnToDiary: true }} className={`group relative flex items-start gap-4 rounded-[24px] border ${mood.border} bg-surface-container-low p-5 transition-colors hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:gap-5 sm:p-6`}>
               <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${mood.bg} sm:h-16 sm:w-16`}><MoodIcon mood={entry.mood} className="text-[38px] sm:text-[44px]" /></span>
               <div className="min-w-0 flex-1">
                 <p className="pr-5 text-body-lg font-semibold leading-snug text-on-surface">{formatDate(entry.date, { year: 'numeric', month: 'long', day: 'numeric' })} · {mood.label}</p>

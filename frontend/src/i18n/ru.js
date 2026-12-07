@@ -217,6 +217,16 @@ export const ru = {
 
   // Stats / Analytics Page
   stats: {
+    chartEntries: "Даты и месяцы на графике",
+    viewEntries: "Посмотреть записи",
+    tagEntries: "Посмотреть записи с тегом #{tag}",
+    openEntry: "Открыть запись",
+    openDatedEntry: "Открыть запись за {date}",
+    tagDetails: "Подробности тега",
+    chooseTag: "Выбери тег",
+    chooseDateRange: "Укажи начало и конец периода по порядку.",
+    emptyTagRange: "За этот период записи с таким тегом не найдены.",
+    tagReflection: "Чем отличались дни с этим тегом?",
     observationDay: "По {day}",
     lowerThanAverage: "ниже среднего",
     higherThanAverage: "выше среднего",
@@ -322,6 +332,13 @@ export const ru = {
 
   // Calendar Page
   calendar: {
+    reflection: {
+      title: "Вопрос недели",
+      empty: "Добавь запись, чтобы потом вернуться к этому дню.",
+      single: "Что из этого дня тебе хочется запомнить?",
+      pair: "Тег #{tag} встречается в записях за два дня: {first} и {second}. Что отличалось в эти дни?",
+      general: "Что из записанного за эту неделю сейчас кажется важным?",
+    },
     title: "Календарь",
     myCalendar: "Мой календарь",
     viewingFriend: "Календарь {name}",

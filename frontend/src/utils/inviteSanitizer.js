@@ -1,11 +1,13 @@
 const INVITE_PATH_RE = /(\/invite\/)([^/?#\s]+)/gi
 const QUERY_TOKEN_RE = /(^|[?&#])((?:token|invite_token)=)([^&\s#]+)/gi
+const DIARY_FILTER_RE = /(^|[?&#])((?:q|tag)=)([^&\s#]+)/gi
 
 export function scrubInviteTokens(value) {
   if (typeof value !== 'string' || value === '') return value
   return value
     .replace(INVITE_PATH_RE, '$1[REDACTED]')
     .replace(QUERY_TOKEN_RE, '$1$2[REDACTED]')
+    .replace(DIARY_FILTER_RE, '$1$2[REDACTED]')
 }
 
 export function scrubUnknownInviteData(val) {

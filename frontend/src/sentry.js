@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/react'
-import { scrubSentryBreadcrumb, scrubSentryEvent } from './utils/inviteSanitizer'
+import { scrubUnknownInviteData, scrubSentryBreadcrumb, scrubSentryEvent } from './utils/inviteSanitizer'
 
 /**
  * Initialize Sentry error monitoring and performance tracing.
@@ -35,6 +35,8 @@ export function initSentry() {
       Sentry.replayIntegration({
         maskAllText: true,
         blockAllMedia: true,
+        maskAttributes: ['title', 'placeholder', 'aria-label', 'href'],
+        beforeAddRecordingEvent: scrubUnknownInviteData,
       }),
     ],
     ignoreErrors: [
@@ -65,6 +67,7 @@ export function initSentry() {
     beforeSendTransaction(event) {
       return scrubSentryEvent(event)
     },
+    beforeSendSpan: scrubUnknownInviteData,
     beforeSend(event, hint) {
       // 1. Drop events when client is offline
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -109,6 +112,11 @@ export function initSentry() {
 
       return scrubSentryEvent(event)
     },
+  })
+  Sentry.getClient()?.on('preprocessEvent', (event) => {
+    if (event.type !== 'replay_event') return
+    scrubSentryEvent(event)
+    event.urls = scrubUnknownInviteData(event.urls)
   })
 }
 

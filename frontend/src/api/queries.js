@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSession, verifyEmail, resendVerification } from './auth'
-import { searchEntries, getEntrySearchTags, deleteEntry, getEntry, getEntriesByMonth, getEntrySummary, getFriendEntriesByMonth, getStats, saveEntry, updateEntryVisibility } from './entries'
+import { searchEntries, getEntrySearchTags, deleteEntry, getEntry, getEntriesByMonth, getEntrySummary, getFriendEntriesByMonth, getStats, getTagStats, saveEntry, updateEntryVisibility } from './entries'
 import { likeEntry, getFeed, getEntryReactions, getComments, addComment, deleteComment, editComment } from './feed'
 import { acceptFriendRequest, cancelFriendRequest, copyFriendInviteToken, createFriendInvite, declineFriendRequest, getFriendInvites, getFriends, getPendingFriends, redeemFriendInvite, revokeFriendInvite, searchUsers, sendFriendRequest, unfriendUser, getFriendVisibilityDefaults, setFriendVisibilityDefault } from './friends'
 import { getMyProfile, updateMyProfile, getFriendProfile, blockUser, unblockUser, getBlockedUsers, reportContent, getAdminReports, updateAdminReportStatus, deleteAdminReportedContent } from './users'
@@ -55,6 +55,13 @@ export const useSessionQuery = (enabled) =>
 export const useEntryQuery = (date, enabled = true) => useQuery({ queryKey: queryKeys.entry(date), queryFn: () => getEntry(date), enabled, staleTime: STALE_TIMES.STABLE, retry: false, meta: { ignore404: true, suppressToast: true } })
 export const useEntriesQuery = (month, enabled = true) => useQuery({ queryKey: queryKeys.entries(month), meta: { suppressToast: true }, queryFn: () => getEntriesByMonth(month), enabled: Boolean(month) && enabled, staleTime: STALE_TIMES.STABLE })
 export const useEntrySummaryQuery = (month) => useQuery({ queryKey: queryKeys.entrySummary(month), meta: { suppressToast: true }, queryFn: () => getEntrySummary(month), staleTime: STALE_TIMES.STANDARD })
+export const useTagStatsQuery = (tag, from, to, enabled) => useQuery({
+  queryKey: queryKeys.tagStats(tag, from, to),
+  queryFn: ({ signal }) => getTagStats(tag, from, to, signal),
+  enabled,
+  staleTime: STALE_TIMES.STANDARD,
+  meta: { suppressToast: true, privateFilters: true },
+})
 export function useStatsQuery(period = 'month') {
   const summary = useQuery({ queryKey: queryKeys.stats('summary'), meta: { suppressToast: true }, queryFn: () => getStats('month', 'summary'), staleTime: STALE_TIMES.STANDARD })
   const series = useQuery({ queryKey: queryKeys.stats(period), meta: { suppressToast: true }, queryFn: () => getStats(period, 'series'), staleTime: STALE_TIMES.STANDARD })
@@ -803,7 +810,7 @@ export function useDeleteAdminReportedContentMutation() {
 
 export const useEntrySearchQuery = (filters) => useInfiniteQuery({
   queryKey: ['entries', 'me', 'search', filters],
-  meta: { suppressToast: true },
+  meta: { suppressToast: true, privateFilters: true },
   queryFn: ({ pageParam, signal }) => searchEntries(filters, pageParam, signal),
   initialPageParam: undefined,
   getNextPageParam: (page) => page.next_cursor || undefined,

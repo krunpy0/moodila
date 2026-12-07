@@ -240,6 +240,7 @@ func main() {
 	authorized.GET("/entries/friend/:friend_id", readLimiter, entries.Friend)
 	authorized.GET("/entries/summary", readLimiter, entries.Summary)
 	authorized.GET("/stats", readLimiter, statsHandler.Get)
+	authorized.GET("/stats/tag", readLimiter, statsHandler.Tag)
 	authorized.GET("/users/search", readLimiter, friends.Search)
 	authorized.GET("/users/me", readLimiter, users.Me)
 	authorized.GET("/users/me/export", readLimiter, users.ExportData)

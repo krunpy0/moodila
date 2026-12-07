@@ -13,16 +13,16 @@ import (
 
 var (
 	invitePathTokenPattern = regexp.MustCompile(`(/invite/)([^/?#\s]+)`)
-	queryTokenPattern      = regexp.MustCompile(`(^|[?&])((?:token|invite_token)=)([^&\s#]+)`)
+	privateQueryPattern    = regexp.MustCompile(`(^|[?&])((?:token|invite_token|q|tag)=)([^&\s#]+)`)
 )
 
-// SanitizeSensitiveText redacts invite tokens from paths, queries, and log/Sentry strings.
+// SanitizeSensitiveText redacts invite tokens and diary filters from log/Sentry strings.
 func SanitizeSensitiveText(raw string) string {
 	if raw == "" {
 		return ""
 	}
 	sanitized := invitePathTokenPattern.ReplaceAllString(raw, "${1}[REDACTED]")
-	sanitized = queryTokenPattern.ReplaceAllString(sanitized, "${1}${2}[REDACTED]")
+	sanitized = privateQueryPattern.ReplaceAllString(sanitized, "${1}${2}[REDACTED]")
 	return sanitized
 }
 
@@ -145,4 +145,3 @@ func Logger(c *gin.Context) {
 		log.Printf("[HTTP %d]%s %s %s -> %d in %s", status, userTag, c.Request.Method, safePath, status, duration)
 	}
 }
-

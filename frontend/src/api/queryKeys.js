@@ -21,6 +21,7 @@ export const queryKeys = {
   adminAnnouncements: ['admin', 'announcements'],
   announcementStats: (id) => ['admin', 'announcements', id, 'stats'],
   stats: (period = 'month') => ['stats', period],
+  tagStats: (tag, from, to) => ['stats', 'tag', { tag, from, to }],
   friendVisibilityDefaults: ['friends', 'visibilityDefaults'],
   features: ['app', 'features'],
   blockedUsers: ['users', 'blocked'],

@@ -2,7 +2,7 @@ import ErrorNotice from '../components/ErrorNotice'
 import { errorMessage } from '../utils/errorFeedback'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
 import { useEffect, useState, useRef } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getLocalDate } from '../api/client'
 import { useDeleteEntryMutation, useEntryQuery, useFriendVisibilityDefaultsQuery, useSaveEntryMutation, useSessionQuery, useUpdateEntryVisibilityMutation } from '../api/queries'
 import { uploadEntryPhoto, uploadEntryAudio, deleteStorageObject } from '../api/entries'
@@ -23,6 +23,7 @@ import { readEntryDraft, writeEntryDraft } from '../utils/entryDraft'
 export default function AddEntry() {
   const [params, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const { notify } = useNotifications()
   const { t, formatDate } = useLanguage()
   const date = params.get('date') || getLocalDate()
@@ -313,7 +314,8 @@ export default function AddEntry() {
         writeEntryDraft(userId, payload.date, null)
         haptics.success()
         notify(t('common.success'))
-        navigate(`/calendar?month=${saved.date.slice(0, 7)}`, { replace: true })
+        if (state?.returnToDiary) navigate(-1)
+        else navigate(`/calendar?month=${saved.date.slice(0, 7)}`, { replace: true })
       },
       onError: (error) => {
         haptics.error()
@@ -802,7 +804,8 @@ export default function AddEntry() {
                         writeEntryDraft(userId, date, null)
                         haptics.success()
                         notify(t('common.success'))
-                        navigate('/calendar', { replace: true })
+                        if (state?.returnToDiary) navigate(-1)
+                        else navigate('/calendar', { replace: true })
                       },
                       onError: (err) => {
                         haptics.error()

@@ -99,4 +99,18 @@ func TestEntrySearchDatabase(t *testing.T) {
 	if err != nil || len(tags) != 2 {
 		t.Fatalf("own tags: %v %v", tags, err)
 	}
+
+	// The stranger shares the tag and falls in range. All owner matches are hidden.
+	stats, err := repo.GetTagStats(ctx, owner, "Calm", "2026-01-01", "2026-12-31")
+	if err != nil || stats.Counts != [5]int{0, 0, 0, 25, 0} || stats.Date != "" {
+		t.Fatalf("unexpected tag stats across search pages: %+v %v", stats, err)
+	}
+	stats, err = repo.GetTagStats(ctx, owner, "Мой тег", "2026-01-25", "2026-01-25")
+	if err != nil || stats.Counts != [5]int{0, 0, 0, 1, 0} || stats.Date != "2026-01-25" {
+		t.Fatalf("unexpected singleton tag stats: %+v %v", stats, err)
+	}
+	stats, err = repo.GetTagStats(ctx, owner, "calm", "2026-01-01", "2026-12-31")
+	if err != nil || stats != (TagStats{}) {
+		t.Fatalf("case-mismatched tag: %+v %v", stats, err)
+	}
 }

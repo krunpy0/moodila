@@ -393,6 +393,39 @@ func (r Entries) fetchHeatmapData(ctx context.Context, userID string, year int) 
 	return heatmap, nil
 }
 
+type TagStats struct {
+	Counts [5]int `json:"counts"`
+	Date   string `json:"date,omitempty"`
+}
+
+func (r Entries) GetTagStats(ctx context.Context, userID, tag, from, to string) (TagStats, error) {
+	var result TagStats
+	rows, err := r.Pool.Query(ctx, `
+		SELECT mood, COUNT(*)::int, MIN(date)::text
+		FROM entries
+		WHERE user_id = $1 AND date BETWEEN $2::date AND $3::date
+		  AND tags @> ARRAY[$4]::text[]
+		GROUP BY mood`, userID, from, to, tag)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+
+	total := 0
+	for rows.Next() {
+		var mood, count int
+		if err := rows.Scan(&mood, &count, &result.Date); err != nil {
+			return result, err
+		}
+		result.Counts[mood-1] = count
+		total += count
+	}
+	if total != 1 {
+		result.Date = ""
+	}
+	return result, rows.Err()
+}
+
 func (r Entries) fetchTagCorrelation(ctx context.Context, userID string) ([]models.TagCorrelation, *models.TagCorrelation, *models.TagCorrelation, *models.TagCorrelation, error) {
 	rows, err := r.Pool.Query(ctx, `
 		SELECT tag, AVG(mood)::float, COUNT(*)::int

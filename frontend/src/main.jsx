@@ -46,7 +46,8 @@ const queryClient = new QueryClient({
       
       // Capture 5xx or unexpected network/runtime exceptions in Sentry
       if (!error?.status || error.status >= 500) {
-        captureSentryException(error, { extra: { queryKey: query?.queryKey } })
+        const queryKey = query?.meta?.privateFilters ? query.queryKey.slice(0, -1) : query?.queryKey
+        captureSentryException(error, { extra: { queryKey } })
       }
 
       if (!query?.meta?.suppressToast && !query?.meta?.silent) notifyError(error)

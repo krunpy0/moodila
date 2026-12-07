@@ -40,3 +40,10 @@ test('scrubSentryEvent and scrubSentryBreadcrumb strip invite tokens across fiel
   const serialized = JSON.stringify(event)
   assert.equal(serialized.includes(secret), false)
 })
+
+test('diary search and tag filters are removed from telemetry URLs', () => {
+  const url = '/entries/search?from=2026-01-01&q=private-journal-text&tag=my-private-tag'
+  const event = scrubSentryEvent({ request: { url }, breadcrumbs: [{ data: { to: url } }] })
+  assert.equal(event.request.url, '/entries/search?from=2026-01-01&q=[REDACTED]&tag=[REDACTED]')
+  assert.equal(event.breadcrumbs[0].data.to, event.request.url)
+})

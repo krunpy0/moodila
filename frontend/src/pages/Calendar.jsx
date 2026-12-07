@@ -1,8 +1,8 @@
 import ErrorNotice from '../components/ErrorNotice'
 /* Hallmark · designed-as-app · design-system: DESIGN.md */
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useEntriesQuery, useFriendEntriesQuery, useFriendsQuery } from "../api/queries";
 import { getLocalDate } from "../api/client";
 import SupportPreferenceNote from '../components/SupportPreferenceNote'
@@ -14,22 +14,47 @@ import MoodIcon from "../components/MoodIcon";
 import { getMoodInfo, getLocalizedTag } from "../utils/moods";
 import { useLanguage } from "../context/LanguageContext";
 import { haptics } from "../utils/haptics";
+import { parseCalendarDate, weeklyReflection } from "../utils/calendarStats";
+import { useModalKeyboard } from "../hooks/useModalKeyboard";
 
 const weekdaysEn = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const weekdaysRu = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"];
 
 export default function Calendar() {
-  const [viewMode, setViewMode] = useState("month");
-  const [month, setMonth] = useState(startOfMonth(new Date()));
-  const [weekStart, setWeekStart] = useState(startOfWeek(new Date()));
-  const [selectedFriend, setSelectedFriend] = useState(null);
-  const [selectedDate, setSelectedDate] = useState(getLocalDate());
-  const [friendMenuOpen, setFriendMenuOpen] = useState(false);
-  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
-  const [touchStart, setTouchStart] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const friendIdParam = searchParams.get("friend");
+  const dateParam = !friendIdParam && parseCalendarDate(searchParams.get("date")) ? searchParams.get("date") : null;
+  const monthParam = searchParams.get("month");
+  const weekDate = parseCalendarDate(searchParams.get("week"));
+  const viewMode = weekDate && !dateParam ? "week" : "month";
+  const weekStart = startOfWeek(weekDate ?? new Date());
+  const [month, setMonth] = useState(() => startOfMonth(parseCalendarDate(dateParam) ?? parseCalendarDate(`${monthParam}-01`) ?? new Date()));
+  const [selectedDate, setSelectedDate] = useState(() => parseCalendarDate(dateParam) ? dateParam : getLocalDate());
+  const [friendMenuOpen, setFriendMenuOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(() => Boolean(parseCalendarDate(dateParam)));
+  const [touchStart, setTouchStart] = useState(null);
   const [inspectorSlideAnim, setInspectorSlideAnim] = useState('');
   const friendMenuRef = useRef(null);
+  const inspectorRef = useRef(null);
+  const closeInspector = useCallback(() => {
+    setInspectorOpen(false);
+    if (dateParam) {
+      if (state?.fromStats) {
+        navigate(-1);
+        return;
+      }
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("date");
+        next.delete("week");
+        next.set("month", dateParam.slice(0, 7));
+        return next;
+      }, { replace: true });
+    }
+  }, [dateParam, navigate, setSearchParams, state?.fromStats]);
+  useModalKeyboard(closeInspector, inspectorOpen, inspectorRef);
 
   const { t, language, dateLocale, formatDate: formatDateLocale } = useLanguage();
   const weekdays = language === "ru" ? weekdaysRu : weekdaysEn;
@@ -42,6 +67,7 @@ export default function Calendar() {
 
   const friendsQuery = useFriendsQuery();
   const friends = useMemo(() => friendsQuery.data || [], [friendsQuery.data]);
+  const selectedFriend = friends.find((friend) => String(friend.id) === friendIdParam);
 
   const ownMonthEntriesQuery = useEntriesQuery(viewMode === "month" ? monthKey : weekStartMonthKey);
   const ownEndMonthEntriesQuery = useEntriesQuery(isMultiMonthWeek ? weekEndMonthKey : null, isMultiMonthWeek);
@@ -61,33 +87,41 @@ export default function Calendar() {
   const activeEndEntriesQuery = selectedFriend ? friendEndMonthEntriesQuery : ownEndMonthEntriesQuery;
 
   const entries = useMemo(() => {
-    if (activeEntriesQuery.isError || (isMultiMonthWeek && activeEndEntriesQuery.isError)) {
-      return [];
-    }
     const mainList = activeEntriesQuery.data || [];
     const secondaryList = isMultiMonthWeek ? (activeEndEntriesQuery.data || []) : [];
     return [...mainList, ...secondaryList];
-  }, [activeEntriesQuery.data, activeEntriesQuery.isError, activeEndEntriesQuery.data, activeEndEntriesQuery.isError, isMultiMonthWeek]);
+  }, [activeEntriesQuery.data, activeEndEntriesQuery.data, isMultiMonthWeek]);
 
-  const isLoading = activeEntriesQuery.isLoading || friendsQuery.isLoading;
-  const failedQuery = [activeEntriesQuery, ...(isMultiMonthWeek ? [activeEndEntriesQuery] : []), friendsQuery].find((query) => query.isError);
+  const isLoading = (viewMode === "month" && activeEntriesQuery.isLoading) || (friendIdParam && friendsQuery.isLoading);
+  const failedQuery = [activeEntriesQuery, ...(isMultiMonthWeek ? [activeEndEntriesQuery] : []), ...(friendIdParam ? [friendsQuery] : [])].find((query) => query.isError);
   const error = failedQuery?.error;
 
-  const friendIdParam = searchParams?.get("friend");
+  const updateCalendarParams = (updates) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setSearchParams(next, { replace: true, state });
+  };
 
   useEffect(() => {
-    if (!friendIdParam) {
-      setSelectedFriend(null);
-      return;
+    const date = parseCalendarDate(dateParam);
+    if (!date) return;
+    setMonth(startOfMonth(date));
+    setSelectedDate(dateParam);
+    setInspectorOpen(true);
+  }, [dateParam]);
+
+  useEffect(() => {
+    if (friendIdParam && friendsQuery.isSuccess && !selectedFriend) {
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("friend");
+        return next;
+      }, { replace: true });
     }
-    if (!friendsQuery.isLoading && !friendsQuery.isError) {
-      const found = friends.find((f) => String(f.id) === String(friendIdParam));
-      setSelectedFriend(found || null);
-      if (!found) {
-        setSearchParams({}, { replace: true });
-      }
-    }
-  }, [friendIdParam, friends, friendsQuery.isLoading, friendsQuery.isError, setSearchParams]);
+  }, [friendIdParam, friendsQuery.isSuccess, selectedFriend, setSearchParams]);
 
   useEffect(() => {
     if (!friendMenuOpen) return;
@@ -147,19 +181,31 @@ export default function Calendar() {
     };
   }, [entries, viewMode, t]);
 
-  const days = useMemo(() => {
-    if (viewMode === "week") {
-      return getWeekDays(weekStart).map((date) => ({ date, currentMonth: true }));
+  const days = viewMode === "week"
+    ? getWeekDays(weekStart).map((date) => ({ date, currentMonth: true }))
+    : calendarDays(month);
+  const todayKey = getLocalDate();
+  const reflection = viewMode === "week" && !friendIdParam && ownMonthEntriesQuery.isSuccess &&
+    (!isMultiMonthWeek || ownEndMonthEntriesQuery.isSuccess)
+    ? weeklyReflection(
+        days.map(({ date }) => formatDate(date)).filter((date) => date <= todayKey).map((date) => entriesByDate[date]).filter(Boolean),
+        formatDate(weekStart) <= todayKey && todayKey <= formatDate(weekEnd),
+      )
+    : null;
+
+  const setWeekStart = (date) => updateCalendarParams({ week: formatDate(date), month: null });
+  const openDay = (date) => {
+    haptics.selection();
+    setSelectedDate(date);
+    if (viewMode === "week" || !window.matchMedia("(min-width: 1024px)").matches) {
+      setInspectorOpen(true);
     }
-    return calendarDays(month);
-  }, [viewMode, weekStart, month]);
+  };
 
   const navigateInspectorDate = (delta) => {
     if (!selectedDate) return;
     haptics.selection();
-    const [y, m, d] = selectedDate.split('-').map(Number);
-    const currentDate = new Date(y, m - 1, d);
-    const targetDate = addDays(currentDate, delta);
+    const targetDate = addDays(parseCalendarDate(selectedDate), delta);
     const targetStr = formatDate(targetDate);
 
     if (targetDate.getMonth() !== month.getMonth() || targetDate.getFullYear() !== month.getFullYear()) {
@@ -172,6 +218,7 @@ export default function Calendar() {
         : 'animate-in slide-in-from-left-8 fade-in duration-200'
     );
     setSelectedDate(targetStr);
+    if (dateParam) updateCalendarParams({ date: targetStr });
 
     setTimeout(() => {
       setInspectorSlideAnim('');
@@ -200,13 +247,13 @@ export default function Calendar() {
         if (viewMode === "month") {
           setMonth((current) => addMonths(current, 1));
         } else {
-          setWeekStart((current) => addWeeks(current, 1));
+          setWeekStart(addWeeks(weekStart, 1));
         }
       } else {
         if (viewMode === "month") {
           setMonth((current) => addMonths(current, -1));
         } else {
-          setWeekStart((current) => addWeeks(current, -1));
+          setWeekStart(addWeeks(weekStart, -1));
         }
       }
     }
@@ -243,9 +290,8 @@ export default function Calendar() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedFriend(null);
                     setFriendMenuOpen(false);
-                    setSearchParams({}, { replace: true });
+                    updateCalendarParams({ friend: null });
                   }}
                   className="flex w-full items-center gap-sm rounded-xl p-2 text-left hover:bg-surface-container-low"
                 >
@@ -259,9 +305,8 @@ export default function Calendar() {
                     type="button"
                     key={friend.id}
                     onClick={() => {
-                      setSelectedFriend(friend);
                       setFriendMenuOpen(false);
-                      setSearchParams({ friend: friend.id }, { replace: true });
+                      updateCalendarParams({ friend: friend.id, date: null });
                     }}
                     className="mt-xs flex w-full items-center justify-between rounded-xl p-2 text-left hover:bg-surface-container-low"
                   >
@@ -297,9 +342,8 @@ export default function Calendar() {
                 type="button"
                 key={friend.id}
                 onClick={() => {
-                  setSelectedFriend(friend);
                   setFriendMenuOpen(false);
-                  setSearchParams({ friend: friend.id }, { replace: true });
+                  updateCalendarParams({ friend: friend.id, date: null });
                 }}
                 className="flex w-full items-center justify-between rounded-xl p-2 text-left hover:bg-surface-container-low"
               >
@@ -330,7 +374,6 @@ export default function Calendar() {
                 } else {
                   setWeekStart(startOfWeek(month));
                 }
-                setViewMode("week");
               }
             }}
             className={`flex-1 rounded-full py-2 text-label-lg transition-all duration-fast ease-out ${
@@ -349,7 +392,7 @@ export default function Calendar() {
               haptics.selection();
               if (viewMode !== "month") {
                 setMonth(startOfMonth(weekStart));
-                setViewMode("month");
+                updateCalendarParams({ week: null, month: formatMonth(weekStart) });
               }
             }}
             className={`flex-1 rounded-full py-2 text-label-lg transition-all duration-fast ease-out ${
@@ -372,7 +415,7 @@ export default function Calendar() {
             if (viewMode === "month") {
               setMonth((current) => addMonths(current, -1));
             } else {
-              setWeekStart((current) => addWeeks(current, -1));
+              setWeekStart(addWeeks(weekStart, -1));
             }
           }}
           className="flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high active:scale-95 transition-colors"
@@ -395,7 +438,7 @@ export default function Calendar() {
             if (viewMode === "month") {
               setMonth((current) => addMonths(current, 1));
             } else {
-              setWeekStart((current) => addWeeks(current, 1));
+              setWeekStart(addWeeks(weekStart, 1));
             }
           }}
           className="flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high active:scale-95 transition-colors"
@@ -498,11 +541,7 @@ export default function Calendar() {
                     <button
                       key={dateKey}
                       type="button"
-                      onClick={() => {
-                        haptics.selection();
-                        setSelectedDate(dateKey);
-                        setMobileInspectorOpen(true);
-                      }}
+                      onClick={() => openDay(dateKey)}
                       className="group w-full h-[76px] lg:h-28 xl:h-32 flex flex-col items-center gap-1 lg:gap-2 p-1 lg:p-2 rounded-xl lg:rounded-2xl text-body-md transition-colors duration-fast hover:bg-surface-container-low/50 active:scale-[0.98]"
                     >
                       {cellInner}
@@ -707,6 +746,28 @@ export default function Calendar() {
         >
           {/* Weekly Mood Wave Sparkline */}
           <WeeklyMoodWave days={days} entriesByDate={entriesByDate} weekdays={weekdays} t={t} isFriend={Boolean(selectedFriend)} />
+          {reflection && (
+            <section className="rounded-2xl bg-surface-container-lowest border border-outline-variant/20 p-md">
+              <h2 className="text-label-md text-on-surface-variant">{t("calendar.reflection.title")}</h2>
+              <p className="mt-xs text-body-lg break-words">
+                {t(`calendar.reflection.${reflection.key}`, reflection.tag ? {
+                  first: formatDateLocale(reflection.dates[0], { weekday: "long" }),
+                  second: formatDateLocale(reflection.dates[1], { weekday: "long" }),
+                  tag: getLocalizedTag(reflection.tag, t),
+                } : {})}
+              </p>
+              {reflection.dates.length > 0 && (
+                <div className="mt-xs flex flex-wrap gap-xs">
+                  {reflection.dates.map((date) => (
+                    <button key={date} type="button" onClick={() => openDay(date)}
+                      className="min-h-11 rounded-full bg-primary-container px-4 text-label-md text-on-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      {formatDateLocale(date)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Weekly Day-by-Day Flow */}
           <div className="space-y-sm select-none">
@@ -868,11 +929,7 @@ export default function Calendar() {
                   <button
                     key={dateKey}
                     type="button"
-                    onClick={() => {
-                      haptics.selection();
-                      setSelectedDate(dateKey);
-                      setMobileInspectorOpen(true);
-                    }}
+                    onClick={() => openDay(dateKey)}
                     className="w-full text-left active:scale-[0.98] transition-transform"
                   >
                     {cardContent}
@@ -889,26 +946,20 @@ export default function Calendar() {
       )}
       </>}
 
-      {mobileInspectorOpen && selectedDate && createPortal(
+      {inspectorOpen && selectedDate && createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-on-surface/40 p-0 sm:p-container-margin backdrop-blur-xs animate-in fade-in duration-200 lg:hidden"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-on-surface/40 p-0 sm:p-container-margin backdrop-blur-xs animate-in fade-in duration-200"
           role="presentation"
-          onMouseDown={() => setMobileInspectorOpen(false)}
+          onMouseDown={closeInspector}
         >
           <article
+            ref={inspectorRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="mobile-inspector-title"
             onMouseDown={(event) => event.stopPropagation()}
             className={`w-full max-w-md max-h-[85vh] overflow-y-auto rounded-t-xxl sm:rounded-xxl bg-surface-container-lowest border border-outline-variant/15 p-lg pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.5rem))] shadow-modal select-none ${inspectorSlideAnim}`}
           >
-            <button
-              type="button"
-              aria-label={t('common.close')}
-              onClick={() => setMobileInspectorOpen(false)}
-              className="mx-auto mb-sm block h-1.5 w-12 rounded-full bg-surface-container-high hover:bg-surface-container-highest active:scale-95 transition-colors cursor-pointer"
-            />
-
             {(() => {
               const activeDateStr = selectedDate || getLocalDate();
               const activeEntry = entriesByDate[activeDateStr];
@@ -916,6 +967,8 @@ export default function Calendar() {
               const isFutureDate = activeDateStr > getLocalDate();
               const isTodayDate = activeDateStr === getLocalDate();
               const formattedDateStr = formatDateLocale(activeDateStr);
+              const dayQuery = isMultiMonthWeek && activeDateStr.slice(0, 7) === weekEndMonthKey
+                ? activeEndEntriesQuery : activeEntriesQuery;
 
               return (
                 <div className="space-y-md">
@@ -924,6 +977,7 @@ export default function Calendar() {
                       <button
                         type="button"
                         onClick={() => navigateInspectorDate(-1)}
+                        disabled={viewMode === "week" && activeDateStr <= formatDate(weekStart)}
                         aria-label="Previous day"
                         className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container active:scale-95 transition-colors"
                       >
@@ -945,6 +999,7 @@ export default function Calendar() {
                       <button
                         type="button"
                         onClick={() => navigateInspectorDate(1)}
+                        disabled={viewMode === "week" && activeDateStr >= formatDate(weekEnd)}
                         aria-label="Next day"
                         className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container active:scale-95 transition-colors"
                       >
@@ -957,7 +1012,7 @@ export default function Calendar() {
                       aria-label={t('common.close')}
                       onClick={() => {
                         haptics.selection();
-                        setMobileInspectorOpen(false);
+                        closeInspector();
                       }}
                       className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors"
                     >
@@ -965,7 +1020,11 @@ export default function Calendar() {
                     </button>
                   </div>
 
-                  {activeEntry ? (
+                  {dayQuery.isLoading ? (
+                    <p role="status">{t("common.loading")}</p>
+                  ) : dayQuery.isError && !activeEntry ? (
+                    <ErrorNotice error={dayQuery.error} onRetry={() => dayQuery.refetch()} retrying={dayQuery.isFetching} />
+                  ) : activeEntry ? (
                     <div className="space-y-md">
                       <div className="flex items-center gap-md">
                         <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${activeMood.bg}`}>
@@ -1038,11 +1097,11 @@ export default function Calendar() {
                     </div>
                   )}
 
-                  {!selectedFriend && !isFutureDate && (
+                  {!friendIdParam && !isFutureDate && (activeEntry || dayQuery.isSuccess) && (
                     <div className="pt-md border-t border-outline-variant/30">
                       <Link
                         to={`/entries/new?date=${activeDateStr}`}
-                        onClick={() => setMobileInspectorOpen(false)}
+                        state={viewMode === "week" || dateParam ? { returnToDiary: true } : undefined}
                         className="flex items-center justify-center gap-2 w-full rounded-2xl bg-primary py-3.5 px-6 text-label-lg font-bold text-on-primary shadow-sm hover:opacity-95 transition-opacity"
                       >
                         <span className="material-symbols-outlined text-[20px]">

@@ -217,6 +217,16 @@ export const en = {
 
   // Stats / Analytics Page
   stats: {
+    chartEntries: "Dates and months on the chart",
+    viewEntries: "View entries",
+    tagEntries: "View entries tagged #{tag}",
+    openEntry: "Open entry",
+    openDatedEntry: "Open entry for {date}",
+    tagDetails: "Explore a tag",
+    chooseTag: "Choose a tag",
+    chooseDateRange: "Choose a start date and an end date in order.",
+    emptyTagRange: "No entries found with this tag in the selected period.",
+    tagReflection: "What was different about the days you used this tag?",
     observationDay: "{day}",
     lowerThanAverage: "below average",
     higherThanAverage: "above average",
@@ -321,6 +331,13 @@ export const en = {
 
   // Calendar Page
   calendar: {
+    reflection: {
+      title: "Weekly reflection",
+      empty: "Add an entry so you can come back to this day later.",
+      single: "What would you like to remember about this day?",
+      pair: "You used #{tag} on {first} and {second}. What was different about those days?",
+      general: "What stands out when you look back at what you wrote this week?",
+    },
     title: "Calendar",
     myCalendar: "My calendar",
     viewingFriend: "Viewing {name}",

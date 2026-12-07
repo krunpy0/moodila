@@ -15,6 +15,15 @@ export const getEntrySummary = (month) =>
 export const getStats = (period = 'month', scope = '') =>
   api(`/stats?period=${encodeURIComponent(period)}${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`)
 
+export const getTagStats = async (tag, from, to, signal) => {
+  try {
+    return await api(`/stats/tag?${new URLSearchParams({ tag, from, to })}`, { signal })
+  } catch (error) {
+    if (error.status === 404) return { counts: [0, 0, 0, 0, 0] }
+    throw error
+  }
+}
+
 export const saveEntryDirect = (entry) =>
   api('/entries', { method: 'POST', body: JSON.stringify(entry) })
 
