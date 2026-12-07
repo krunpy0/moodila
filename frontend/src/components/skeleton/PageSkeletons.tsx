@@ -57,14 +57,35 @@ export function AddEntrySkeleton() {
 }
 
 export function StatsSkeleton() {
-  return <div role="status" aria-label="Loading stats">
-    <section className="stats-dynamics space-y-4">
-      <Skeleton width="55%" height="1.5rem" />
-      <Skeleton width="65%" height="1.25rem" />
-      <Skeleton width="100%" height="210px" borderRadius="8px" />
-    </section>
-    <div className="stats-breakdown">{[0, 1].map((key) => <div key={key} className="space-y-4"><Skeleton width="70%" height="1.25rem" /><Skeleton width="100%" height="170px" borderRadius="8px" /></div>)}</div>
-  </div>
+  return (
+    <div className="space-y-md lg:space-y-lg" role="status" aria-label="Loading stats">
+      <section className="rounded-2xl lg:rounded-xxl bg-surface-container-lowest border border-outline-variant/20 p-md sm:p-lg shadow-card space-y-md">
+        <div className="flex items-center justify-between gap-sm">
+          <Skeleton width="42%" height="1.5rem" />
+          <Skeleton width="24%" height="1.75rem" borderRadius="9999px" />
+        </div>
+        <div className="flex items-center gap-md rounded-xl bg-surface-container-low/80 border border-outline-variant/15 px-md py-sm">
+          <Skeleton width="3rem" height="3rem" borderRadius="12px" />
+          <div className="flex-1 space-y-xs">
+            <Skeleton width="35%" height="0.875rem" />
+            <Skeleton width="55%" height="1.5rem" />
+          </div>
+        </div>
+        <Skeleton width="100%" height="210px" borderRadius="12px" />
+      </section>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-md lg:gap-lg">
+        {[0, 1].map((key) => (
+          <div
+            key={key}
+            className="rounded-2xl lg:rounded-xxl bg-surface-container-lowest border border-outline-variant/20 p-md sm:p-lg shadow-card space-y-md"
+          >
+            <Skeleton width="55%" height="1.5rem" />
+            <Skeleton width="100%" height="170px" borderRadius="12px" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export function NotificationSkeleton() {

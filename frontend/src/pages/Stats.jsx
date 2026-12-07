@@ -1,15 +1,27 @@
-import { errorMessage } from '../utils/errorFeedback'
-import { useState, useEffect, useMemo, useRef } from "react";
+/* Hallmark · designed-as-app · design-system: DESIGN.md */
+import { useState, useEffect, useMemo, useRef, useId } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStatsQuery } from "../api/queries";
 import AppLayout from "../components/AppLayout";
+import ErrorNotice from "../components/ErrorNotice";
 import MoodIcon from "../components/MoodIcon";
 import { getMoodInfo, getLocalizedTag, getLocalizedInsightText } from "../utils/moods";
 import { useLanguage } from "../context/LanguageContext";
 import { StatsSkeleton } from "../components/skeleton/PageSkeletons";
 import { safeNavigateBack } from "../utils/navigation";
 import { getLocalDate } from "../api/client";
-import "./Stats.css";
+import { haptics } from "../utils/haptics";
+
+const CARD_SURFACE =
+  "rounded-2xl lg:rounded-xxl bg-surface-container-lowest border border-outline-variant/20 p-md sm:p-lg shadow-card";
+
+const moodBarColors = {
+  5: "bg-mood-rad",
+  4: "bg-mood-good",
+  3: "bg-mood-meh",
+  2: "bg-mood-bad",
+  1: "bg-mood-awful",
+};
 
 export default function Stats() {
   const [period, setPeriod] = useState("month");
@@ -17,7 +29,7 @@ export default function Stats() {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
 
-  const { data: stats, isLoading, isError, error, refetch } = useStatsQuery(period);
+  const { data: stats, isLoading, isError, error, refetch, isFetching } = useStatsQuery(period);
 
   const moodSeries = stats?.mood_series || [];
   const heatmapData = stats?.heatmap_data || [];
@@ -37,104 +49,398 @@ export default function Stats() {
 
   return (
     <AppLayout>
-      <main className="stats-page text-on-surface">
-        <header className="stats-header">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => safeNavigateBack(navigate, "/home")} aria-label={t("common.back")} className="stats-back">
-              <span aria-hidden="true" className="material-symbols-outlined">arrow_back</span>
+      <main className="mx-auto min-h-screen w-full max-w-md md:max-w-2xl lg:max-w-5xl xl:max-w-6xl bg-background px-container-margin-mobile md:px-container-margin pt-md pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:py-lg lg:pb-12 text-on-surface">
+        {/* Header & Period Switcher */}
+        <header className="mb-lg flex flex-col gap-md sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-sm">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.selection();
+                safeNavigateBack(navigate, "/home");
+              }}
+              aria-label={t("common.back")}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-container-lowest text-on-surface-variant border border-outline-variant/20 shadow-subtle hover:bg-surface-container-low hover:text-on-surface active:scale-95 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">
+                arrow_back
+              </span>
             </button>
-            <div><h1>{t("stats.title")}</h1><p className="text-on-surface-variant text-body-sm mt-1">{t("stats.subtitle")}</p></div>
+            <div className="min-w-0">
+              <h1 className="text-headline-xl-mobile md:text-headline-xl text-on-surface tracking-tight">
+                {t("stats.title")}
+              </h1>
+              <p className="text-body-sm text-on-surface-variant mt-0.5">
+                {t("stats.subtitle")}
+              </p>
+            </div>
           </div>
-          <div className="stats-period" role="group" aria-label={t("stats.periodLabel")}>
-            {["week", "month", "year"].map((p) => <button key={p} type="button" onClick={() => { setPeriod(p); setActiveHeatmapDay(null); }} aria-pressed={period === p}>{t("stats.periods." + p)}</button>)}
+
+          <div
+            className="flex w-full sm:w-auto gap-1 rounded-full bg-surface-container-low p-1 border border-outline-variant/20"
+            role="group"
+            aria-label={t("stats.periodLabel")}
+          >
+            {["week", "month", "year"].map((p) => {
+              const active = period === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    haptics.selection();
+                    setPeriod(p);
+                    setActiveHeatmapDay(null);
+                  }}
+                  aria-pressed={active}
+                  className={`flex-1 sm:flex-initial min-h-[40px] sm:min-h-[38px] px-4 sm:px-5 rounded-full text-label-md whitespace-nowrap transition-all duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    active
+                      ? "bg-surface-container-lowest text-on-surface font-bold shadow-subtle"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  {t("stats.periods." + p)}
+                </button>
+              );
+            })}
           </div>
         </header>
-        {isLoading ? <StatsSkeleton /> : isError ? <div role="alert" className="stats-empty">
-          <p className="text-error">{errorMessage(error, t)}</p>
-          <button type="button" className="stats-link" onClick={() => refetch()}>{t("stats.retry")}</button>
-        </div> : <>
-          <section className="stats-dynamics" aria-labelledby="stats-dynamics-title">
-            <div className="stats-section-heading">
-              <h2 id="stats-dynamics-title">{t("stats.moodDynamics")}</h2>
-              {hasEntries && <p className="text-body-sm text-on-surface-variant tabular-nums">{t("stats.totalEntries")}: <strong className="text-on-surface">{stats.total_entries}</strong></p>}
-            </div>
-            {hasEntries ? <>
-              <div className="stats-average">
-                <MoodIcon mood={heroMoodLevel} className="text-[24px]" />
-                <span>{t("stats.avgMood")}</span>
-                <strong>{Number(stats.overall_avg_mood).toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}<span className="text-on-surface-variant font-normal text-body-sm"> / 5</span></strong>
-                <span className="text-on-surface-variant">{heroMoodInfo.label}</span>
+
+        {isLoading ? (
+          <StatsSkeleton />
+        ) : isError ? (
+          <ErrorNotice error={error} onRetry={() => refetch()} retrying={isFetching} />
+        ) : (
+          <div className="space-y-md lg:space-y-lg">
+            {/* Mood Dynamics Hero Card */}
+            <section className={`winter-snow ${CARD_SURFACE}`} aria-labelledby="stats-dynamics-title">
+              <div className="flex flex-wrap items-center justify-between gap-sm">
+                <h2 id="stats-dynamics-title" className="text-headline-sm text-on-surface">
+                  {t("stats.moodDynamics")}
+                </h2>
+                {hasEntries && (
+                  <p className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-low border border-outline-variant/15 px-3 py-1 text-label-sm text-on-surface-variant tabular-nums">
+                    <span>{t("stats.totalEntries")}:</span>
+                    <strong className="font-bold text-on-surface">{stats.total_entries}</strong>
+                  </p>
+                )}
               </div>
-              <MoodLineChart series={moodSeries} t={t} />
-              <p className="stats-chart-note">{t("stats.chartNote")}</p>
-            </> : <div className="stats-empty">
-              <p className="font-semibold">{t("stats.noData")}</p><p className="text-on-surface-variant mt-2">{t("stats.noStatsData")}</p>
-              <button type="button" className="stats-link" onClick={() => navigate("/entries/new")}>{t("stats.addEntry")}</button>
-            </div>}
-          </section>
-          {insights.length > 0 && <section className="stats-observations">
-            <h2>{t("stats.insightsTitle")}</h2>
-            <ul>{insights.map((insight, idx) => {
-              const key = insight.template_key || insight.templateKey || insight.id || "";
-              const direction = key.includes("lower") ? "lower" : key.includes("higher") ? "higher" : null;
-              const subject = insight.params?.tag ? `#${getLocalizedTag(insight.params.tag, t)}` : insight.params?.day ? t("stats.observationDay", { day: t(`stats.insights.daysPlural.${insight.params.day}`) }) : null;
-              return <li key={insight.id || idx}>
-                {subject && <div className="stats-observation-heading"><strong>{subject}</strong>
-                  {direction && insight.params?.diff != null && <span className={`stats-insight-diff stats-insight-${direction}`}>
-                    {direction === "lower" ? "−" : "+"}{insight.params.diff} <span>{t(`stats.${direction}ThanAverage`)}</span>
-                  </span>}
-                </div>}
-                <p>{getLocalizedInsightText(insight, t)}</p>
-              </li>;
-            })}</ul>
-          </section>}
-          {hasEntries && <div className="stats-breakdown">
-            <section aria-labelledby="stats-distribution-title">
-              <h2 id="stats-distribution-title">{t("stats.moodDistribution")}</h2>
-              <div className="stats-distribution">{[5, 4, 3, 2, 1].map((level) => {
-                const dist = moodDistribution.find((d) => d.mood === level) || { count: 0, percentage: 0 };
-                const moodInfo = getMoodInfo(level, t);
-                return <div key={level} className="stats-distribution-row">
-                  <MoodIcon mood={level} className="text-[22px]" /><span>{moodInfo.label}</span>
-                  <div className="stats-bar-track" aria-hidden="true"><div style={{ width: dist.percentage + "%" }} className={"stats-bar " + moodBarColors[level]} /></div>
-                  <span className="stats-distribution-value">{dist.percentage}% <span className="text-on-surface-variant">({dist.count})</span></span>
-                </div>;
-              })}</div>
+
+              {hasEntries ? (
+                <>
+                  <div className="mt-md flex flex-wrap items-center gap-sm sm:gap-md rounded-xl bg-surface-container-low/80 border border-outline-variant/15 px-md py-sm">
+                    <div
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${heroMoodInfo.bg} ${heroMoodInfo.color}`}
+                    >
+                      <MoodIcon mood={heroMoodLevel} className="text-[28px]" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-label-sm text-on-surface-variant">{t("stats.avgMood")}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <strong className="text-headline-lg sm:text-headline-xl font-bold text-on-surface tabular-nums leading-none">
+                          {Number(stats.overall_avg_mood).toLocaleString(language, {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          })}
+                        </strong>
+                        <span className="text-body-sm text-on-surface-variant">/ 5</span>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-label-sm font-semibold ${heroMoodInfo.bg} ${heroMoodInfo.onContainer}`}
+                        >
+                          {heroMoodInfo.label}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <MoodLineChart series={moodSeries} t={t} />
+                  <p className="mt-xs text-body-sm text-on-surface-variant">{t("stats.chartNote")}</p>
+                </>
+              ) : (
+                <div className="flex flex-col items-center py-xl text-center">
+                  <div className="mb-md flex h-14 w-14 items-center justify-center rounded-full bg-primary-container text-primary">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[28px]">
+                      insights
+                    </span>
+                  </div>
+                  <p className="text-headline-sm text-on-surface">{t("stats.noData")}</p>
+                  <p className="mt-xs max-w-sm text-body-sm text-on-surface-variant">
+                    {t("stats.noStatsData")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.selection();
+                      navigate("/entries/new");
+                    }}
+                    className="mt-lg inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-primary px-lg text-label-lg text-on-primary shadow-subtle hover:opacity-95 active:scale-[0.98] transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest"
+                  >
+                    <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
+                      add
+                    </span>
+                    {t("stats.addEntry")}
+                  </button>
+                </div>
+              )}
             </section>
-            <section aria-labelledby="stats-weekdays-title"><h2 id="stats-weekdays-title">{t("stats.dayOfWeekPattern")}</h2><DayOfWeekBarChart data={dayOfWeekAverages} language={language} /></section>
-          </div>}
-          <section className="stats-section" aria-labelledby="stats-tags-title">
-            <h2 id="stats-tags-title">{t("stats.tagCorrelation")}</h2><p className="stats-note">{t("stats.tagNote")}</p>
-            {(highestTag || lowestTag) && <dl className="stats-tag-extremes">
-              {[[highestTag, "highestMoodTag"], [lowestTag, "lowestMoodTag"]].map(([tag, label]) => tag && <div key={label} className="stats-tag-extreme">
-                <dt>{t("stats." + label)}</dt><dd><span>#{getLocalizedTag(tag.tag, t)}</span><strong>{Number(tag.avg_mood).toFixed(1)}<span className="font-normal text-body-sm text-on-surface-variant"> / 5</span></strong></dd>
-              </div>)}
-            </dl>}
-            <p className="stats-note mt-5">{t("stats.minTagDataNote")}</p>
-            {validTags.length === 0 ? <p className="py-6 text-body-sm text-on-surface-variant">{t("stats.insufficientData")}</p> : <div className="stats-tags">{validTags.map((item) => <div key={item.tag} className="stats-tag-row">
-              <div className="stats-tag-name"><MoodIcon mood={Math.round(item.avg_mood)} className="text-[22px]" /><strong>#{getLocalizedTag(item.tag, t)}</strong></div>
-              <div className="stats-tag-measure"><strong>{Number(item.avg_mood).toFixed(1)}<span> / 5</span></strong><span>{t("stats.totalEntries")}: {item.entry_count}</span></div>
-              <div className="stats-tag-track" aria-hidden="true"><div className={moodBarColors[Math.round(item.avg_mood)]} style={{ width: `${item.avg_mood / 5 * 100}%` }} /></div>
-            </div>)}</div>}
-          </section>
-          <section className="stats-section stats-calendar" aria-labelledby="stats-calendar-title">
-            <h2 id="stats-calendar-title">{t("stats.annualHeatmap")}</h2><p className="stats-note mb-5">{t("stats.calendarNote")}</p>
-            <AnnualHeatmap heatmapData={heatmapData} activeDay={activeHeatmapDay} setActiveDay={setActiveHeatmapDay} t={t} />
-          </section>
-        </>}
+
+            {/* Observations / Insights */}
+            {insights.length > 0 && (
+              <section className={CARD_SURFACE} aria-labelledby="stats-observations-title">
+                <h2 id="stats-observations-title" className="text-headline-sm text-on-surface">
+                  {t("stats.insightsTitle")}
+                </h2>
+                <ul className="mt-md grid grid-cols-1 md:grid-cols-2 gap-sm">
+                  {insights.map((insight, idx) => {
+                    const key = insight.template_key || insight.templateKey || insight.id || "";
+                    const direction = key.includes("lower")
+                      ? "lower"
+                      : key.includes("higher")
+                      ? "higher"
+                      : null;
+                    const subject = insight.params?.tag
+                      ? `#${getLocalizedTag(insight.params.tag, t)}`
+                      : insight.params?.day
+                      ? t("stats.observationDay", {
+                          day: t(`stats.insights.daysPlural.${insight.params.day}`),
+                        })
+                      : null;
+
+                    return (
+                      <li
+                        key={insight.id || idx}
+                        className="flex flex-col justify-between gap-xs rounded-xl bg-surface-container-low border border-outline-variant/15 p-md"
+                      >
+                        {subject && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="text-label-lg font-bold text-on-surface break-words">
+                              {subject}
+                            </strong>
+                            {direction && insight.params?.diff != null && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-sm font-semibold tabular-nums shrink-0 ${
+                                  direction === "higher"
+                                    ? "bg-mood-rad-container text-on-mood-rad-container"
+                                    : "bg-mood-bad-container text-on-mood-bad-container"
+                                }`}
+                              >
+                                {direction === "lower" ? "−" : "+"}
+                                {insight.params.diff}{" "}
+                                <span className="font-medium">
+                                  {t(`stats.${direction}ThanAverage`)}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <p className="text-body-sm text-on-surface-variant leading-relaxed">
+                          {getLocalizedInsightText(insight, t)}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {/* Mood Distribution & Day-of-Week Pattern */}
+            {hasEntries && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-md lg:gap-lg">
+                <section className={CARD_SURFACE} aria-labelledby="stats-distribution-title">
+                  <h2 id="stats-distribution-title" className="text-headline-sm text-on-surface">
+                    {t("stats.moodDistribution")}
+                  </h2>
+                  <div className="mt-md space-y-sm">
+                    {[5, 4, 3, 2, 1].map((level) => {
+                      const dist = moodDistribution.find((d) => d.mood === level) || {
+                        count: 0,
+                        percentage: 0,
+                      };
+                      const moodInfo = getMoodInfo(level, t);
+                      return (
+                        <div key={level} className="flex items-center gap-sm">
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${moodInfo.bg}`}
+                          >
+                            <MoodIcon mood={level} className="text-[20px]" />
+                          </span>
+                          <span className="w-[72px] sm:w-20 shrink-0 text-body-sm font-medium text-on-surface truncate">
+                            {moodInfo.label}
+                          </span>
+                          <div
+                            className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-container-high"
+                            aria-hidden="true"
+                          >
+                            <div
+                              style={{ width: `${dist.percentage}%` }}
+                              className={`h-full rounded-full transition-[width] duration-slow ease-standard ${moodBarColors[level]}`}
+                            />
+                          </div>
+                          <span className="w-[74px] shrink-0 text-right text-body-sm font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                            {dist.percentage}%{" "}
+                            <span className="font-normal text-on-surface-variant">
+                              ({dist.count})
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section
+                  className={`${CARD_SURFACE} flex flex-col justify-between`}
+                  aria-labelledby="stats-weekdays-title"
+                >
+                  <h2 id="stats-weekdays-title" className="text-headline-sm text-on-surface">
+                    {t("stats.dayOfWeekPattern")}
+                  </h2>
+                  <DayOfWeekBarChart data={dayOfWeekAverages} language={language} />
+                </section>
+              </div>
+            )}
+
+            {/* Tag Correlation */}
+            <section className={CARD_SURFACE} aria-labelledby="stats-tags-title">
+              <h2 id="stats-tags-title" className="text-headline-sm text-on-surface">
+                {t("stats.tagCorrelation")}
+              </h2>
+              <p className="mt-1 text-body-sm text-on-surface-variant">{t("stats.tagNote")}</p>
+
+              {(highestTag || lowestTag) && (
+                <dl className="mt-md grid grid-cols-1 sm:grid-cols-2 gap-sm">
+                  {[
+                    [highestTag, "highestMoodTag"],
+                    [lowestTag, "lowestMoodTag"],
+                  ].map(([tag, label]) => {
+                    if (!tag) return null;
+                    const tagMoodLevel = Math.round(tag.avg_mood);
+                    const tagMood = getMoodInfo(tagMoodLevel, t);
+                    return (
+                      <div
+                        key={label}
+                        className="flex items-center justify-between gap-sm rounded-xl bg-surface-container-low border border-outline-variant/15 p-md"
+                      >
+                        <div className="flex items-center gap-sm min-w-0">
+                          <span
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tagMood.bg}`}
+                          >
+                            <MoodIcon mood={tagMoodLevel} className="text-[22px]" />
+                          </span>
+                          <div className="min-w-0">
+                            <dt className="text-label-sm text-on-surface-variant">
+                              {t("stats." + label)}
+                            </dt>
+                            <dd className="text-body-md font-bold text-on-surface break-words">
+                              #{getLocalizedTag(tag.tag, t)}
+                            </dd>
+                          </div>
+                        </div>
+                        <strong className="shrink-0 text-headline-md font-bold text-primary tabular-nums whitespace-nowrap">
+                          {Number(tag.avg_mood).toFixed(1)}
+                          <span className="text-body-sm font-normal text-on-surface-variant">
+                            {" "}
+                            / 5
+                          </span>
+                        </strong>
+                      </div>
+                    );
+                  })}
+                </dl>
+              )}
+
+              <p className="mt-md text-body-sm text-on-surface-variant">
+                {t("stats.minTagDataNote")}
+              </p>
+
+              {validTags.length === 0 ? (
+                <p className="py-md text-body-sm text-on-surface-variant">
+                  {t("stats.insufficientData")}
+                </p>
+              ) : (
+                <div className="mt-sm grid grid-cols-1 md:grid-cols-2 gap-sm">
+                  {validTags.map((item) => {
+                    const tagMoodLevel = Math.round(item.avg_mood);
+                    const tagMood = getMoodInfo(tagMoodLevel, t);
+                    return (
+                      <div
+                        key={item.tag}
+                        className="rounded-xl bg-surface-container-low/70 border border-outline-variant/15 p-sm sm:p-md space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-sm">
+                          <div className="flex items-center gap-xs min-w-0">
+                            <span
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${tagMood.bg}`}
+                            >
+                              <MoodIcon mood={tagMoodLevel} className="text-[19px]" />
+                            </span>
+                            <strong className="text-body-md font-semibold text-on-surface break-words">
+                              #{getLocalizedTag(item.tag, t)}
+                            </strong>
+                          </div>
+                          <div className="shrink-0 text-right tabular-nums">
+                            <strong className="block text-label-lg font-bold text-on-surface">
+                              {Number(item.avg_mood).toFixed(1)}
+                              <span className="text-body-sm font-normal text-on-surface-variant">
+                                {" "}
+                                / 5
+                              </span>
+                            </strong>
+                            <span className="block text-label-sm text-on-surface-variant">
+                              {t("stats.totalEntries")}: {item.entry_count}
+                            </span>
+                          </div>
+                        </div>
+                        <div
+                          className="h-2 w-full overflow-hidden rounded-full bg-surface-container-high"
+                          aria-hidden="true"
+                        >
+                          <div
+                            className={`h-full rounded-full ${moodBarColors[tagMoodLevel]}`}
+                            style={{ width: `${(item.avg_mood / 5) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Annual Mood Heatmap */}
+            <section className={CARD_SURFACE} aria-labelledby="stats-calendar-title">
+              <h2 id="stats-calendar-title" className="text-headline-sm text-on-surface">
+                {t("stats.annualHeatmap")}
+              </h2>
+              <p className="mt-1 mb-md text-body-sm text-on-surface-variant">
+                {t("stats.calendarNote")}
+              </p>
+              <AnnualHeatmap
+                heatmapData={heatmapData}
+                activeDay={activeHeatmapDay}
+                setActiveDay={setActiveHeatmapDay}
+                t={t}
+              />
+            </section>
+          </div>
+        )}
       </main>
     </AppLayout>
   );
 }
 
-const moodBarColors = { 5: "bg-mood-rad", 4: "bg-mood-good", 3: "bg-mood-meh", 2: "bg-mood-bad", 1: "bg-mood-awful" };
-
 /* Mood Line Chart SVG Component */
 function MoodLineChart({ series, t }) {
   const chartRef = useRef(null);
+  const gradientId = useId();
   const [width, setWidth] = useState(360);
+
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) {
+        setWidth(entry.contentRect.width);
+      }
+    });
     if (chartRef.current) observer.observe(chartRef.current);
     return () => observer.disconnect();
   }, []);
@@ -143,13 +449,14 @@ function MoodLineChart({ series, t }) {
     return null;
   }
 
-  const plotLeft = 34;
-  const plotRight = width - 18;
+  const plotLeft = 30;
+  const plotRight = Math.max(plotLeft + 40, width - 14);
   const plotWidth = plotRight - plotLeft;
+  const plotBottom = 170;
 
   const validPoints = series.map((pt, index) => {
     const x = (index / (series.length - 1 || 1)) * plotWidth + plotLeft;
-    const y = pt.mood ? 170 - ((pt.mood - 1) / 4) * 140 : 170;
+    const y = pt.mood ? plotBottom - ((pt.mood - 1) / 4) * 140 : plotBottom;
     return { ...pt, x, y, hasVal: pt.mood != null };
   });
 
@@ -160,7 +467,16 @@ function MoodLineChart({ series, t }) {
     if (index === 0 || !validPoints[index - 1].hasVal) segments.push([]);
     segments[segments.length - 1].push(point);
   });
+
   const pathD = segments.map(getSmoothPath).join(" ");
+  const areaPaths = segments
+    .filter((seg) => seg.length > 1)
+    .map((seg) => {
+      const line = getSmoothPath(seg);
+      const first = seg[0];
+      const last = seg[seg.length - 1];
+      return `${line} L ${last.x},${plotBottom} L ${first.x},${plotBottom} Z`;
+    });
 
   // Smart decimation for X-axis labels to prevent overlap
   const total = validPoints.length;
@@ -174,17 +490,29 @@ function MoodLineChart({ series, t }) {
   const isDense = total > 31;
 
   return (
-    <div ref={chartRef} className="stats-line-chart">
-      <svg viewBox={`0 0 ${width} 210`} className="w-full overflow-visible" role="img" aria-label={t("stats.moodDynamics")}>
+    <div ref={chartRef} className="mt-md w-full">
+      <svg
+        viewBox={`0 0 ${width} 210`}
+        className="w-full overflow-visible"
+        role="img"
+        aria-label={t("stats.moodDynamics")}
+      >
         <title>{t("stats.moodDynamics")}</title>
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="rgb(var(--color-primary))" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="rgb(var(--color-primary))" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
         {/* Y-axis Grid lines & Level labels */}
         {[1, 2, 3, 4, 5].map((level) => {
-          const y = 170 - ((level - 1) / 4) * 140;
+          const y = plotBottom - ((level - 1) / 4) * 140;
           return (
             <g key={level}>
               <text
                 x={plotLeft - 8}
-                y={y + 3}
+                y={y + 4}
                 textAnchor="end"
                 className="fill-on-surface-variant text-[11px] font-semibold tabular-nums select-none"
               >
@@ -196,13 +524,18 @@ function MoodLineChart({ series, t }) {
                 x2={plotRight}
                 y2={y}
                 stroke="currentColor"
-                strokeDasharray="3 3"
-                className="text-outline-variant/30"
-                strokeWidth="0.8"
+                strokeDasharray="3 4"
+                className="text-outline-variant/40"
+                strokeWidth="1"
               />
             </g>
           );
         })}
+
+        {/* Soft area wash beneath contiguous segments */}
+        {areaPaths.map((d, idx) => (
+          <path key={idx} d={d} fill={`url(#${gradientId})`} />
+        ))}
 
         {/* Break the curve at days without entries. */}
         {loggedPoints.length > 0 && (
@@ -210,7 +543,7 @@ function MoodLineChart({ series, t }) {
             d={pathD}
             fill="none"
             stroke="rgb(var(--color-primary))"
-            strokeWidth="1.5"
+            strokeWidth="2.25"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -223,9 +556,9 @@ function MoodLineChart({ series, t }) {
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r={isDense ? "2" : "3"}
+                r={isDense ? "2.5" : "3.5"}
                 className="fill-surface-container-lowest stroke-primary"
-                strokeWidth="1.2"
+                strokeWidth="1.75"
               />
             )}
             {shouldShowLabel(i) && (
@@ -241,7 +574,14 @@ function MoodLineChart({ series, t }) {
           </g>
         ))}
       </svg>
-      <dl className="sr-only">{loggedPoints.map((point) => <div key={point.date}><dt>{point.date}</dt><dd>{point.mood} / 5</dd></div>)}</dl>
+      <dl className="sr-only">
+        {loggedPoints.map((point) => (
+          <div key={point.date}>
+            <dt>{point.date}</dt>
+            <dd>{point.mood} / 5</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -262,7 +602,7 @@ function DayOfWeekBarChart({ data, language }) {
   }
 
   return (
-    <div className="flex items-end justify-between gap-1 sm:gap-2 pt-3 h-48">
+    <div className="mt-md flex items-end justify-between gap-1.5 sm:gap-2 pt-2 h-48">
       {Array.from({ length: 7 }, (_, i) => i + 1).map((dow, idx) => {
         const item = data.find((d) => d.day === dow);
         const avg = item?.avg_mood || 0;
@@ -274,9 +614,9 @@ function DayOfWeekBarChart({ data, language }) {
             <span className="text-[11px] font-bold tabular-nums text-on-surface">
               {avg > 0 ? Number(avg).toFixed(1) : "—"}
             </span>
-            <div className="w-full max-w-[28px] bg-surface-container-low rounded-t-xl h-32 flex items-end overflow-hidden p-0.5">
+            <div className="w-full max-w-[30px] bg-surface-container-low border border-outline-variant/15 rounded-t-xl h-32 flex items-end overflow-hidden p-0.5">
               <div
-                className={`w-full rounded-t-lg transition-[height] duration-300 ease-out ${barColor}`}
+                className={`w-full rounded-t-lg transition-[height] duration-slow ease-standard ${barColor}`}
                 style={{ height: `${heightPct}%` }}
               />
             </div>
@@ -355,7 +695,9 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
       }
     });
 
-    return headers.filter((header, index) => !headers[index + 1] || headers[index + 1].weekIdx - header.weekIdx >= 3);
+    return headers.filter(
+      (header, index) => !headers[index + 1] || headers[index + 1].weekIdx - header.weekIdx >= 3
+    );
   }, [weeks, months]);
 
   // Auto-scroll to today (current date) on mount/update
@@ -386,7 +728,8 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
         const stickyWidth = stickyCol ? stickyCol.offsetWidth : 34;
 
         const visibleWidth = c.clientWidth - stickyWidth;
-        const targetScrollLeft = cellLeftInContent - stickyWidth - visibleWidth / 2 + todayRect.width / 2;
+        const targetScrollLeft =
+          cellLeftInContent - stickyWidth - visibleWidth / 2 + todayRect.width / 2;
 
         c.scrollLeft = Math.max(0, targetScrollLeft);
         hasAutoScrolledRef.current = true;
@@ -442,6 +785,8 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
     );
   }
 
+  const activeDayMoodInfo = activeDay?.mood ? getMoodInfo(activeDay.mood, t) : null;
+
   return (
     <div className="space-y-md w-full">
       {/* Scrollable Heatmap Container */}
@@ -457,7 +802,7 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
           }}
         >
           {/* Sticky top-left corner */}
-          <div className="sticky left-0 bg-surface-container-lowest z-20 pr-2 border-r border-outline-variant/10 shadow-[2px_0_4px_rgba(0,0,0,0.03)]" />
+          <div className="sticky left-0 bg-surface-container-lowest z-20 pr-2 border-r border-outline-variant/15" />
 
           {/* Month Headers */}
           {monthHeaders.map((header) => (
@@ -477,7 +822,7 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
           {dayLabels.map((label, dIdx) => (
             <div
               key={dIdx}
-              className="sticky left-0 bg-surface-container-lowest z-20 pr-2 flex items-center justify-end text-[11px] font-medium text-on-surface-variant leading-none border-r border-outline-variant/10 shadow-[2px_0_4px_rgba(0,0,0,0.03)] min-w-[24px]"
+              className="sticky left-0 bg-surface-container-lowest z-20 pr-2 flex items-center justify-end text-[11px] font-medium text-on-surface-variant leading-none border-r border-outline-variant/15 min-w-[24px]"
               style={{
                 gridRow: dIdx + 2,
                 gridColumn: 1,
@@ -515,13 +860,18 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
                   data-today={isToday ? "true" : undefined}
                   aria-label={`${formatDate(day.date)}: ${hasMood ? `${day.mood}/5` : t("stats.noData")}`}
                   aria-pressed={isSelected}
-                  title={`${formatDate(day.date)}${isToday ? ` (${t("common.today")})` : ""}: ${hasMood ? `${day.mood}/5` : t("stats.noData")}`}
-                  onClick={() => setActiveDay(day)}
+                  title={`${formatDate(day.date)}${isToday ? ` (${t("common.today")})` : ""}: ${
+                    hasMood ? `${day.mood}/5` : t("stats.noData")
+                  }`}
+                  onClick={() => {
+                    haptics.selection();
+                    setActiveDay(day);
+                  }}
                   style={{
                     gridRow: dIdx + 2,
                     gridColumn: wIdx + 2,
                   }}
-                  className={`h-6 w-6 rounded-[4px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                  className={`h-6 w-6 rounded-[5px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                     hasMood
                       ? moodColors[day.mood]
                       : "bg-surface-container-low border-outline-variant/20 dark:bg-surface-container/60 hover:border-outline-variant/60"
@@ -541,15 +891,32 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
 
       {/* Selected Day Floating Detail */}
       {activeDay && (
-        <div role="status" className="flex items-center justify-between gap-2 rounded-lg bg-surface-container-low p-3 text-body-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-primary text-[20px]">calendar_today</span>
-            <div>
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-xl bg-surface-container-low border border-outline-variant/15 px-md py-sm text-body-sm"
+        >
+          <div className="flex items-center gap-sm min-w-0">
+            {activeDayMoodInfo ? (
+              <span
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${activeDayMoodInfo.bg}`}
+              >
+                <MoodIcon mood={activeDay.mood} className="text-[20px]" />
+              </span>
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                  calendar_today
+                </span>
+              </span>
+            )}
+            <div className="min-w-0">
               <span className="font-semibold text-on-surface">{formatDate(activeDay.date)}</span>
               <span className="text-on-surface-variant mx-1.5">•</span>
-              {activeDay.mood ? (
-                <span className="font-bold text-primary tabular-nums">
-                  {t(`moods.${activeDay.mood}`)} ({activeDay.mood}/5)
+              {activeDayMoodInfo ? (
+                <span
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-label-sm font-semibold tabular-nums ${activeDayMoodInfo.bg} ${activeDayMoodInfo.onContainer}`}
+                >
+                  {activeDayMoodInfo.label} ({activeDay.mood}/5)
                 </span>
               ) : (
                 <span className="text-on-surface-variant">{t("stats.noData")}</span>
@@ -559,29 +926,35 @@ function AnnualHeatmap({ heatmapData, activeDay, setActiveDay, t }) {
           <button
             type="button"
             onClick={() => setActiveDay(null)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={t("common.close")}
           >
-            <span className="material-symbols-outlined text-[18px]">close</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+              close
+            </span>
           </button>
         </div>
       )}
 
-      {/* Soft Editorial Mood Spectrum Legend (Replaces GitHub Less/More) */}
-      <div className="flex flex-wrap items-center justify-between gap-sm text-label-sm text-on-surface-variant pt-xs border-t border-outline-variant/15">
+      {/* Soft Editorial Mood Spectrum Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-sm text-label-sm text-on-surface-variant pt-sm border-t border-outline-variant/15">
         <span className="font-semibold text-label-sm">{t("stats.heatmapLegend")}</span>
         <div className="flex items-center gap-2 text-label-sm">
-          <span className="text-on-surface-variant font-medium">{t("stats.spectrumAwful", "Awful")}</span>
+          <span className="text-on-surface-variant font-medium">
+            {t("stats.spectrumAwful", "Awful")}
+          </span>
           <div className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((m) => (
               <span
                 key={m}
-                className={`h-3 w-3 rounded-[2px] border ${moodColors[m]}`}
+                className={`h-3.5 w-3.5 rounded-[3px] border ${moodColors[m]}`}
                 title={`${m}/5`}
               />
             ))}
           </div>
-          <span className="text-on-surface-variant font-medium">{t("stats.spectrumRad", "Rad")}</span>
+          <span className="text-on-surface-variant font-medium">
+            {t("stats.spectrumRad", "Rad")}
+          </span>
         </div>
       </div>
     </div>
