@@ -3,6 +3,7 @@ package mailer
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -10,6 +11,8 @@ import (
 	"net/url"
 	"time"
 )
+
+var errAPIKeyNotConfigured = errors.New("mailer: RESEND_API_KEY is not configured")
 
 type Mailer struct {
 	APIKey    string
@@ -40,10 +43,12 @@ type resendRequest struct {
 }
 
 func (m Mailer) SendPasswordResetEmail(toEmail string, resetURL string, ttlMinutes int) error {
-	// Graceful fallback when RESEND_API_KEY is empty
 	if m.APIKey == "" {
-		log.Printf("[DEV MAIL] Password reset link for %s: %s (expires in %d min)", toEmail, resetURL, ttlMinutes)
-		return nil
+		if m.DevMode {
+			log.Printf("[DEV MAIL] Password reset link for %s: %s (expires in %d min)", toEmail, resetURL, ttlMinutes)
+			return nil
+		}
+		return errAPIKeyNotConfigured
 	}
 
 	subject := "Reset your password — Moodila"
@@ -131,8 +136,11 @@ func (m Mailer) SendPasswordResetEmail(toEmail string, resetURL string, ttlMinut
 
 func (m Mailer) SendAccountDeletionEmail(toEmail string, deleteURL string, ttlMinutes int) error {
 	if m.APIKey == "" {
-		log.Printf("[DEV MAIL] Account deletion confirmation link for %s: %s (expires in %d min)", toEmail, deleteURL, ttlMinutes)
-		return nil
+		if m.DevMode {
+			log.Printf("[DEV MAIL] Account deletion confirmation link for %s: %s (expires in %d min)", toEmail, deleteURL, ttlMinutes)
+			return nil
+		}
+		return errAPIKeyNotConfigured
 	}
 
 	subject := "Confirm account deletion — Moodila"
@@ -217,8 +225,11 @@ func (m Mailer) SendAccountDeletionEmail(toEmail string, deleteURL string, ttlMi
 
 func (m Mailer) SendAccountDeletedConfirmationEmail(toEmail string) error {
 	if m.APIKey == "" {
-		log.Printf("[DEV MAIL] Account deletion completed notification for %s", toEmail)
-		return nil
+		if m.DevMode {
+			log.Printf("[DEV MAIL] Account deletion completed notification for %s", toEmail)
+			return nil
+		}
+		return errAPIKeyNotConfigured
 	}
 
 	subject := "Your Moodila account has been deleted"
@@ -284,8 +295,11 @@ func (m Mailer) SendAccountDeletedConfirmationEmail(toEmail string) error {
 
 func (m Mailer) SendEmailVerificationEmail(toEmail string, verifyURL string, ttlHours int) error {
 	if m.APIKey == "" {
-		log.Printf("[DEV MAIL] Email verification link for %s: %s (expires in %d hours)", toEmail, verifyURL, ttlHours)
-		return nil
+		if m.DevMode {
+			log.Printf("[DEV MAIL] Email verification link for %s: %s (expires in %d hours)", toEmail, verifyURL, ttlHours)
+			return nil
+		}
+		return errAPIKeyNotConfigured
 	}
 
 	subject := "Verify your email — Moodila"

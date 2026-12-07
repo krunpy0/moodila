@@ -60,8 +60,9 @@ type AudioUpload struct {
 }
 
 type PreparedUpload struct {
-	ObjectKey string
-	PhotoURL  string
+	ObjectKey   string
+	PhotoURL    string
+	ContentType string
 }
 
 func (s S3) PrepareUpload(userID, filename, contentType string) (PreparedUpload, error) {
@@ -92,7 +93,7 @@ func (s S3) PrepareAudioUpload(userID, filename, contentType string) (PreparedUp
 	if s.Bucket == "" || s.AccessKeyID == "" || s.SecretAccessKey == "" {
 		return PreparedUpload{}, fmt.Errorf("storage is not configured")
 	}
-	ext, ok := allowedAudioType(contentType, filename)
+	ext, canonicalCT, ok := allowedAudioType(contentType, filename)
 	if !ok {
 		return PreparedUpload{}, fmt.Errorf("unsupported audio type")
 	}
@@ -109,7 +110,7 @@ func (s S3) PrepareAudioUpload(userID, filename, contentType string) (PreparedUp
 	if resolved := s.ResolveAccessURL(&objectKey, userID); resolved != nil {
 		audioURL = *resolved
 	}
-	return PreparedUpload{ObjectKey: objectKey, PhotoURL: audioURL}, nil
+	return PreparedUpload{ObjectKey: objectKey, PhotoURL: audioURL, ContentType: canonicalCT}, nil
 }
 
 func (s S3) CreateUpload(_ context.Context, userID, filename, contentType string) (Upload, error) {
@@ -513,28 +514,37 @@ func allowedImageType(contentType, filename string) (string, bool) {
 	return ext, true
 }
 
-func allowedAudioType(contentType, filename string) (string, bool) {
+func allowedAudioType(contentType, filename string) (string, string, bool) {
 	contentType = strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
 	allowed := map[string]string{
-		"audio/webm":     ".webm",
-		"audio/ogg":      ".ogg",
-		"audio/mp4":      ".m4a",
-		"audio/x-m4a":    ".m4a",
-		"audio/m4a":      ".m4a",
-		"audio/aac":      ".aac",
-		"audio/mpeg":     ".mp3",
-		"audio/mp3":      ".mp3",
-		"audio/wav":      ".wav",
-		"audio/x-wav":    ".wav",
+		"audio/webm":  ".webm",
+		"audio/ogg":   ".ogg",
+		"audio/mp4":   ".m4a",
+		"audio/x-m4a": ".m4a",
+		"audio/m4a":   ".m4a",
+		"audio/aac":   ".aac",
+		"audio/mpeg":  ".mp3",
+		"audio/mp3":   ".mp3",
+		"audio/wav":   ".wav",
+		"audio/x-wav": ".wav",
 	}
-	ext, ok := allowed[contentType]
-	if !ok {
-		// Fallback: check extension
-		extName := strings.ToLower(path.Ext(filename))
-		if extName == ".webm" || extName == ".ogg" || extName == ".m4a" || extName == ".mp3" || extName == ".wav" || extName == ".mp4" {
-			return extName, true
+	if ext, ok := allowed[contentType]; ok {
+		return ext, contentType, true
+	}
+	if contentType == "" || contentType == "application/octet-stream" {
+		extToMIME := map[string]string{
+			".webm": "audio/webm",
+			".ogg":  "audio/ogg",
+			".m4a":  "audio/mp4",
+			".mp4":  "audio/mp4",
+			".mp3":  "audio/mpeg",
+			".wav":  "audio/wav",
+			".aac":  "audio/aac",
 		}
-		return "", false
+		extName := strings.ToLower(path.Ext(filename))
+		if canonical, ok := extToMIME[extName]; ok {
+			return extName, canonical, true
+		}
 	}
-	return ext, true
+	return "", "", false
 }

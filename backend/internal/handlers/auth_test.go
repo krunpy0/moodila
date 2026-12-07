@@ -1,13 +1,17 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"moodshare/internal/repository"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestValidateRegistration(t *testing.T) {
@@ -136,15 +140,184 @@ func TestAuth_GetUserIDFromContextOrCookies(t *testing.T) {
 
 func TestAuth_LogoutHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := Auth{JWTSecret: "test-secret"}
+	secret := "test-secret"
+	h := Auth{JWTSecret: secret}
 	r := gin.New()
 	r.POST("/auth/logout", h.Logout)
 
-	req := httptest.NewRequest("POST", "/auth/logout", nil)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d", w.Code)
+	signToken := func(claims CustomClaims) string {
+		tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+		signed, err := tok.SignedString([]byte(secret))
+		if err != nil {
+			t.Fatalf("sign token: %v", err)
+		}
+		return signed
 	}
+
+	refreshCookieVal := signToken(CustomClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "user-1",
+			Issuer:    "moodshare",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+		},
+		TokenType: "refresh",
+	})
+
+	t.Run("no auth cookies allows idempotent logout", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", w.Code)
+		}
+	})
+
+	t.Run("cross-site logout with auth cookie and no CSRF returns 403 without clearing cookies", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		req.AddCookie(&http.Cookie{Name: "refresh_token", Value: refreshCookieVal})
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 Forbidden, got %d", w.Code)
+		}
+		if len(w.Result().Cookies()) != 0 {
+			t.Fatalf("expected no Set-Cookie headers on rejected logout, got %d", len(w.Result().Cookies()))
+		}
+	})
+
+	t.Run("logout with mismatched X-CSRF-Token returns 403", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		req.AddCookie(&http.Cookie{Name: "refresh_token", Value: refreshCookieVal})
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "expected-csrf"})
+		req.Header.Set("X-CSRF-Token", "wrong-csrf")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 Forbidden, got %d", w.Code)
+		}
+	})
+
+	t.Run("logout with valid X-CSRF-Token matching csrf_token cookie succeeds", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		req.AddCookie(&http.Cookie{Name: "refresh_token", Value: refreshCookieVal})
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "valid-csrf-token"})
+		req.Header.Set("X-CSRF-Token", "valid-csrf-token")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", w.Code)
+		}
+		if len(w.Result().Cookies()) == 0 {
+			t.Fatal("expected auth cookies to be cleared")
+		}
+	})
+
+	t.Run("logout with valid X-CSRF-Token matching expired access_token claim succeeds", func(t *testing.T) {
+		expiredAccess := signToken(CustomClaims{
+			RegisteredClaims: jwt.RegisteredClaims{
+				Subject:   "user-1",
+				Issuer:    "moodshare",
+				ExpiresAt: jwt.NewNumericDate(time.Now().Add(-1 * time.Hour)),
+			},
+			TokenType: "access",
+			CSRF:      "claim-csrf-token",
+		})
+
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		req.AddCookie(&http.Cookie{Name: "access_token", Value: expiredAccess})
+		req.Header.Set("X-CSRF-Token", "claim-csrf-token")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", w.Code)
+		}
+	})
+
+	t.Run("logout with Sec-Fetch-Site same-origin succeeds", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		req.AddCookie(&http.Cookie{Name: "refresh_token", Value: refreshCookieVal})
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", w.Code)
+		}
+		if len(w.Result().Cookies()) == 0 {
+			t.Fatal("expected auth cookies to be cleared")
+		}
+	})
+}
+
+func TestAuth_Refresh(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	secret := "test-refresh-secret"
+
+	signRefresh := func(subject string) string {
+		tok := jwt.NewWithClaims(jwt.SigningMethodHS256, CustomClaims{
+			RegisteredClaims: jwt.RegisteredClaims{
+				Subject:   subject,
+				Issuer:    "moodshare",
+				ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+			},
+			TokenType:    "refresh",
+			TokenVersion: 1,
+		})
+		signed, err := tok.SignedString([]byte(secret))
+		if err != nil {
+			t.Fatalf("sign refresh token: %v", err)
+		}
+		return signed
+	}
+
+	t.Run("nil pool returns 503 without clearing cookies", func(t *testing.T) {
+		h := Auth{JWTSecret: secret}
+		r := gin.New()
+		r.POST("/auth/refresh", h.Refresh)
+
+		req := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
+		req.AddCookie(&http.Cookie{Name: "refresh_token", Value: signRefresh("user-1")})
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("expected 503 Service Unavailable, got %d", w.Code)
+		}
+		if len(w.Result().Cookies()) != 0 {
+			t.Fatalf("expected no Set-Cookie headers on nil pool, got %d", len(w.Result().Cookies()))
+		}
+	})
+
+	t.Run("transient DB error returns 503 without clearing cookies", func(t *testing.T) {
+		pool, err := pgxpool.New(context.Background(), "postgres://user:pass@127.0.0.1:1/moodila")
+		if err != nil {
+			t.Fatalf("pgxpool.New: %v", err)
+		}
+		pool.Close()
+
+		h := Auth{
+			Users:     repository.Users{Pool: pool},
+			JWTSecret: secret,
+		}
+		r := gin.New()
+		r.POST("/auth/refresh", h.Refresh)
+
+		req := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
+		req.AddCookie(&http.Cookie{Name: "refresh_token", Value: signRefresh("user-1")})
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("expected 503 Service Unavailable on transient DB error, got %d", w.Code)
+		}
+		if len(w.Result().Cookies()) != 0 {
+			t.Fatalf("expected no Set-Cookie headers on transient DB error, got %d", len(w.Result().Cookies()))
+		}
+	})
 }

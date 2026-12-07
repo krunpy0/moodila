@@ -29,6 +29,7 @@ const (
 	maxDimensionCap      = 20000
 	maxPixelAreaCap      = 50000000
 	maxDecodedPhotoBytes = 64 * 1024 * 1024
+	uploadReadTimeout    = 30 * time.Second
 )
 
 // Bound buffered uploads, including time spent decoding and sending them to S3.
@@ -154,7 +155,7 @@ func (h Storage) Upload(c *gin.Context) {
 	}
 	contentType := cleanContentType(c.GetHeader("Content-Type"))
 	claimContentType := cleanContentType(claims.ContentType)
-	if contentType != claimContentType {
+	if contentType != claimContentType && !(strings.HasPrefix(claimContentType, "audio/") && (contentType == "" || contentType == "application/octet-stream")) {
 		log.Printf("upload contentType mismatch: got %q, expected %q (raw header: %q, raw claim: %q)", contentType, claimContentType, c.GetHeader("Content-Type"), claims.ContentType)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "file type does not match upload URL"})
 		return
@@ -181,10 +182,23 @@ func (h Storage) Upload(c *gin.Context) {
 		return
 	}
 
+	rc := http.NewResponseController(c.Writer)
+	if err := rc.SetReadDeadline(time.Now().Add(uploadReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		log.Printf("upload set read deadline failed: %v", err)
+	}
+	defer func() {
+		_ = rc.SetReadDeadline(time.Time{})
+	}()
+
 	readLimit := claims.MaxSize + 1
 	rawBytes, err := io.ReadAll(io.LimitReader(c.Request.Body, readLimit))
 	if err != nil {
 		log.Printf("upload body read failed: %v", err)
+		var timeoutErr interface{ Timeout() bool }
+		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeoutErr) && timeoutErr.Timeout()) {
+			c.JSON(http.StatusRequestTimeout, gin.H{"error": "upload request timed out"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "could not read upload body"})
 		return
 	}
@@ -572,7 +586,7 @@ func (h Storage) SignAudioUpload(c *gin.Context) {
 		return
 	}
 	claims := uploadClaims{
-		ObjectKey: prepared.ObjectKey, ContentType: input.ContentType, MaxSize: input.Size,
+		ObjectKey: prepared.ObjectKey, ContentType: prepared.ContentType, MaxSize: input.Size,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: storageUploadIssuer, Subject: c.GetString("userID"),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(10 * time.Minute)),

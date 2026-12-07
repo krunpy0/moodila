@@ -451,3 +451,121 @@ func TestStorage_SignUpload_PNGtoJPEG(t *testing.T) {
 		t.Errorf("expected photo URL to end with .jpg, got %s", resp.PhotoURL)
 	}
 }
+
+func TestStorage_SignAudioUpload_RejectsNonAudioContentType(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := Storage{
+		JWTSecret: "test-secret",
+		Storage: storage.S3{
+			Bucket:          "bucket",
+			AccessKeyID:     "key",
+			SecretAccessKey: "sec",
+		},
+	}
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userID", "user-123")
+		c.Next()
+	})
+	r.POST("/storage/entry-audio/upload-url", h.SignAudioUpload)
+
+	t.Run("Rejects text/html with .mp3 filename", func(t *testing.T) {
+		req := httptest.NewRequest("POST", "/storage/entry-audio/upload-url", bytes.NewBufferString(`{"filename":"x.mp3","content_type":"text/html","size":1000}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request, got %d (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("Accepts audio/webm;codecs=opus and signs canonical audio/webm", func(t *testing.T) {
+		req := httptest.NewRequest("POST", "/storage/entry-audio/upload-url", bytes.NewBufferString(`{"filename":"voice.webm","content_type":"audio/webm;codecs=opus","size":1000}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d (body: %s)", w.Code, w.Body.String())
+		}
+		var resp storage.AudioUpload
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		parts := strings.Split(resp.UploadURL, "/storage/entry-photos/upload/")
+		if len(parts) != 2 {
+			t.Fatalf("unexpected upload URL: %s", resp.UploadURL)
+		}
+		claims := &uploadClaims{}
+		tok, err := jwt.ParseWithClaims(parts[1], claims, func(token *jwt.Token) (any, error) {
+			return []byte(h.JWTSecret), nil
+		})
+		if err != nil || !tok.Valid {
+			t.Fatalf("failed to parse upload token: %v", err)
+		}
+		if claims.ContentType != "audio/webm" {
+			t.Errorf("claims.ContentType = %q, want audio/webm", claims.ContentType)
+		}
+	})
+}
+
+type deadlineRecordingResponseWriter struct {
+	*httptest.ResponseRecorder
+	deadlines []time.Time
+}
+
+func (w *deadlineRecordingResponseWriter) SetReadDeadline(d time.Time) error {
+	w.deadlines = append(w.deadlines, d)
+	return nil
+}
+
+type timeoutBodyReader struct{}
+
+type timeoutErr struct{}
+
+func (timeoutErr) Error() string   { return "i/o timeout" }
+func (timeoutErr) Timeout() bool   { return true }
+func (timeoutErr) Temporary() bool { return true }
+
+func (timeoutBodyReader) Read([]byte) (int, error) { return 0, timeoutErr{} }
+func (timeoutBodyReader) Close() error             { return nil }
+
+func TestUploadHandler_ReadDeadlineAndTimeout(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	secret := "test-secret"
+	h := Storage{
+		JWTSecret: secret,
+		Storage:   storage.S3{},
+	}
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userID", "user-123")
+		c.Next()
+	})
+	r.PUT("/storage/entry-photos/upload/:token", h.Upload)
+
+	claims := uploadClaims{
+		ObjectKey:   "user-123/audio/2026/08/note.webm",
+		ContentType: "audio/webm",
+		MaxSize:     1024,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    storageUploadIssuer,
+			Subject:   "user-123",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(5 * time.Minute)),
+		},
+	}
+	signed, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+
+	req := httptest.NewRequest("PUT", "/storage/entry-photos/upload/"+signed, timeoutBodyReader{})
+	req.Header.Set("Content-Type", "audio/webm")
+	rw := &deadlineRecordingResponseWriter{ResponseRecorder: httptest.NewRecorder()}
+
+	r.ServeHTTP(rw, req)
+	if rw.Code != http.StatusRequestTimeout {
+		t.Fatalf("expected 408 Request Timeout, got %d (body: %s)", rw.Code, rw.Body.String())
+	}
+	if len(rw.deadlines) < 2 || rw.deadlines[0].IsZero() || !rw.deadlines[len(rw.deadlines)-1].IsZero() {
+		t.Fatalf("expected non-zero read deadline followed by reset, got %v", rw.deadlines)
+	}
+}

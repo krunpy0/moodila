@@ -76,7 +76,7 @@ func (h Moderation) Unblock(c *gin.Context) {
 
 	userID := c.GetString("userID")
 	if err := h.Blocks.Unblock(c.Request.Context(), userID, targetID); err != nil {
-		if errors.Is(err, errors.New("block not found")) {
+		if errors.Is(err, repository.ErrBlockNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "user is not blocked"})
 			return
 		}

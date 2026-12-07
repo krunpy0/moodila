@@ -84,6 +84,10 @@ func (h Feed) Like(c *gin.Context) {
 	if reaction == "" {
 		reaction = "❤️"
 	}
+	if utf8.RuneCountInString(reaction) > 16 || len(reaction) > 64 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "reaction is too long"})
+		return
+	}
 
 	result, err := h.Feed.React(c.Request.Context(), c.GetString("userID"), entryID, reaction)
 	if errors.Is(err, pgx.ErrNoRows) {

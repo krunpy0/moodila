@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -17,11 +18,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Connect opens a pgx connection pool for the given DSN and verifies it with a
-// ping. It uses the simple query protocol, which keeps us compatible with
-// Supabase's PgBouncer poolers (transaction mode has no prepared statements)
-// and allows migration files with multiple statements in a single Exec.
-func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+func hasDSNParam(dsn, key string) bool {
+	if u, err := url.Parse(dsn); err == nil && u.Scheme != "" {
+		return u.Query().Has(key)
+	}
+	prefix := key + "="
+	for _, field := range strings.Fields(dsn) {
+		if strings.HasPrefix(field, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func parsePoolConfig(dsn string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse dsn: %w", err)
@@ -29,20 +39,22 @@ func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	cfg.ConnConfig.ConnectTimeout = 10 * time.Second
 
-	maxConns := int32(50)
+	maxConns := int32(15)
 	if v := os.Getenv("DATABASE_MAX_CONNS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			maxConns = int32(n)
 		}
-	} else if cfg.MaxConns > 4 {
+	} else if hasDSNParam(dsn, "pool_max_conns") && cfg.MaxConns > 0 {
 		maxConns = cfg.MaxConns
 	}
 
-	minConns := int32(5)
+	minConns := int32(2)
 	if v := os.Getenv("DATABASE_MIN_CONNS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			minConns = int32(n)
 		}
+	} else if hasDSNParam(dsn, "pool_min_conns") && cfg.MinConns >= 0 {
+		minConns = cfg.MinConns
 	}
 	if minConns > maxConns {
 		minConns = maxConns
@@ -57,12 +69,18 @@ func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		return !c.IsClosed()
 	}
 
+	return cfg, nil
+}
 
-
-
-
-
-
+// Connect opens a pgx connection pool for the given DSN and verifies it with a
+// ping. It uses the simple query protocol, which keeps us compatible with
+// Supabase's PgBouncer poolers (transaction mode has no prepared statements)
+// and allows migration files with multiple statements in a single Exec.
+func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	cfg, err := parsePoolConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

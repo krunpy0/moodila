@@ -239,3 +239,43 @@ func TestS3_CustomClientAndTimeout(t *testing.T) {
 	}
 }
 
+func TestPrepareAudioUploadContentTypeValidation(t *testing.T) {
+	s := S3{
+		Bucket:          "audio",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
+		PublicBaseURL:   "https://cdn.example.test",
+	}
+
+	t.Run("Rejects non-audio content type even with audio extension", func(t *testing.T) {
+		for _, ct := range []string{"text/html", "image/svg+xml", "application/javascript"} {
+			if _, err := s.PrepareAudioUpload("user-1", "x.mp3", ct); err == nil || err.Error() != "unsupported audio type" {
+				t.Errorf("PrepareAudioUpload(x.mp3, %q) err = %v, want unsupported audio type", ct, err)
+			}
+		}
+	})
+
+	t.Run("Accepts audio/webm with codecs parameter", func(t *testing.T) {
+		prep, err := s.PrepareAudioUpload("user-1", "voice.webm", "audio/webm;codecs=opus")
+		if err != nil {
+			t.Fatalf("PrepareAudioUpload() error = %v", err)
+		}
+		if prep.ContentType != "audio/webm" {
+			t.Errorf("ContentType = %q, want audio/webm", prep.ContentType)
+		}
+		if !strings.HasSuffix(prep.ObjectKey, ".webm") {
+			t.Errorf("ObjectKey = %q, want .webm suffix", prep.ObjectKey)
+		}
+	})
+
+	t.Run("Maps octet-stream fallback to canonical audio MIME type", func(t *testing.T) {
+		prep, err := s.PrepareAudioUpload("user-1", "voice.mp3", "application/octet-stream")
+		if err != nil {
+			t.Fatalf("PrepareAudioUpload() error = %v", err)
+		}
+		if prep.ContentType != "audio/mpeg" {
+			t.Errorf("ContentType = %q, want audio/mpeg", prep.ContentType)
+		}
+	})
+}
+

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -162,6 +164,11 @@ func (h Auth) Session(c *gin.Context) {
 }
 
 func (h Auth) Refresh(c *gin.Context) {
+	if h.Users.Pool == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "database unavailable"})
+		return
+	}
+
 	cookieToken, err := c.Cookie("refresh_token")
 	if err != nil || strings.TrimSpace(cookieToken) == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing refresh token"})
@@ -187,7 +194,18 @@ func (h Auth) Refresh(c *gin.Context) {
 	}
 
 	user, err := h.Users.ByID(c.Request.Context(), claims.Subject)
-	if err != nil || (claims.TokenVersion > 0 && claims.TokenVersion != user.TokenVersion) {
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			h.clearAuthCookies(c)
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "session invalidated or user not found"})
+			return
+		}
+		log.Printf("[ERROR] Auth.Refresh ByID (user=%s): %v", claims.Subject, err)
+		_ = c.Error(err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "database unavailable"})
+		return
+	}
+	if claims.TokenVersion > 0 && claims.TokenVersion != user.TokenVersion {
 		h.clearAuthCookies(c)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "session invalidated or user not found"})
 		return
@@ -206,6 +224,15 @@ func (h Auth) Refresh(c *gin.Context) {
 }
 
 func (h Auth) Logout(c *gin.Context) {
+	accessCookie, _ := c.Cookie("access_token")
+	refreshCookie, _ := c.Cookie("refresh_token")
+	hasAuthCookie := strings.TrimSpace(accessCookie) != "" || strings.TrimSpace(refreshCookie) != ""
+
+	if hasAuthCookie && !h.isLogoutCSRFValid(c, accessCookie) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "invalid or missing CSRF token"})
+		return
+	}
+
 	if userID := h.getUserIDFromContextOrCookies(c); userID != "" {
 		if err := h.Users.InvalidateTokens(c.Request.Context(), userID); err != nil {
 			log.Printf("[WARN] Auth.Logout failed to invalidate tokens for %s: %v", userID, err)
@@ -213,6 +240,40 @@ func (h Auth) Logout(c *gin.Context) {
 	}
 	h.clearAuthCookies(c)
 	c.JSON(http.StatusOK, gin.H{"message": "logged out successfully"})
+}
+
+func (h Auth) isLogoutCSRFValid(c *gin.Context, accessCookie string) bool {
+	if c.GetHeader("Sec-Fetch-Site") == "same-origin" {
+		return true
+	}
+
+	headerCSRF := strings.TrimSpace(c.GetHeader("X-CSRF-Token"))
+	if headerCSRF == "" {
+		return false
+	}
+
+	if csrfCookie, err := c.Cookie("csrf_token"); err == nil && strings.TrimSpace(csrfCookie) != "" {
+		if subtle.ConstantTimeCompare([]byte(headerCSRF), []byte(strings.TrimSpace(csrfCookie))) == 1 {
+			return true
+		}
+	}
+
+	if strings.TrimSpace(accessCookie) != "" {
+		claims := &CustomClaims{}
+		token, err := jwt.ParseWithClaims(strings.TrimSpace(accessCookie), claims, func(token *jwt.Token) (any, error) {
+			if token.Method != jwt.SigningMethodHS256 {
+				return nil, jwt.ErrSignatureInvalid
+			}
+			return []byte(h.JWTSecret), nil
+		}, jwt.WithIssuer("moodshare"))
+		if (err == nil || errors.Is(err, jwt.ErrTokenExpired)) && token != nil && claims.CSRF != "" {
+			if subtle.ConstantTimeCompare([]byte(headerCSRF), []byte(claims.CSRF)) == 1 {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 type CustomClaims struct {

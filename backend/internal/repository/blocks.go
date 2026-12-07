@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrCannotBlockSelf = errors.New("cannot block yourself")
+	ErrBlockNotFound   = errors.New("block not found")
 )
 
 type Blocks struct {
@@ -103,7 +104,7 @@ func (r Blocks) Unblock(ctx context.Context, blockerID, blockedID string) error 
 		return fmt.Errorf("unblock: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
-		return errors.New("block not found")
+		return ErrBlockNotFound
 	}
 	return nil
 }

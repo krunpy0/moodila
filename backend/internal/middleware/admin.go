@@ -23,12 +23,16 @@ func Admin(usersRepo repository.Users) gin.HandlerFunc {
 		}
 
 		user, err := usersRepo.ByID(c.Request.Context(), userID)
-		if errors.Is(err, pgx.ErrNoRows) || !user.IsAdmin {
+		if errors.Is(err, pgx.ErrNoRows) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin access required"})
 			return
 		}
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "could not verify admin status"})
+			return
+		}
+		if !user.IsAdmin {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin access required"})
 			return
 		}
 

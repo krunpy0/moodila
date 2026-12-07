@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -169,5 +170,39 @@ func TestCreateDump_InvalidDBURL(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid DB URL, got nil")
 	}
+}
+
+func TestPgDumpArgsAndEnv(t *testing.T) {
+	t.Run("Keeps password out of argv and passes PGPASSWORD and PGSSLMODE in env", func(t *testing.T) {
+		args, env, err := pgDumpArgsAndEnv("postgres://myuser:super-secret-pass@db.example.com:5433/moodila?sslmode=require")
+		if err != nil {
+			t.Fatalf("pgDumpArgsAndEnv() error = %v", err)
+		}
+
+		for _, arg := range args {
+			if strings.Contains(arg, "super-secret-pass") {
+				t.Fatalf("password leaked into pg_dump argv: %q", arg)
+			}
+		}
+
+		wantArgs := []string{"--clean", "--if-exists", "--host=db.example.com", "--port=5433", "--username=myuser", "--dbname=moodila"}
+		if !reflect.DeepEqual(args, wantArgs) {
+			t.Errorf("args = %v, want %v", args, wantArgs)
+		}
+
+		wantEnv := []string{"PGPASSWORD=super-secret-pass", "PGSSLMODE=require"}
+		if !reflect.DeepEqual(env, wantEnv) {
+			t.Errorf("env = %v, want %v", env, wantEnv)
+		}
+	})
+
+	t.Run("Rejects invalid scheme or missing host", func(t *testing.T) {
+		if _, _, err := pgDumpArgsAndEnv("http://user:pass@localhost/db"); err == nil {
+			t.Error("expected error for non-postgres scheme")
+		}
+		if _, _, err := pgDumpArgsAndEnv("postgres:///onlydb"); err == nil {
+			t.Error("expected error for missing host")
+		}
+	})
 }
 

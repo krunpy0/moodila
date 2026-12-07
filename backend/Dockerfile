@@ -16,7 +16,7 @@ FROM alpine:3.21
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata postgresql-client
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 

@@ -294,7 +294,9 @@ func encryptAES128GCM(payload []byte, peerP256dhB64, peerAuthB64 string) ([]byte
 	}
 
 	// 5. Encrypt payload (RFC 8188 record padding: payload + \x02)
-	recordPlain := append(payload, 0x02)
+	recordPlain := make([]byte, len(payload)+1)
+	copy(recordPlain, payload)
+	recordPlain[len(payload)] = 0x02
 
 	block, err := aes.NewCipher(cek)
 	if err != nil {

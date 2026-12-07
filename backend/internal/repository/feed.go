@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"sort"
 	"strings"
 	"time"
 
@@ -169,46 +168,40 @@ func (r Feed) populateReactions(ctx context.Context, viewerID string, entries []
 	}
 
 	rows, err := r.Pool.Query(ctx, `
-		SELECT entry_id::text, user_id::text, reaction
+		SELECT entry_id::text,
+		       reaction,
+		       COUNT(*)::int AS reaction_count,
+		       BOOL_OR(user_id = $2::uuid) AS reacted_by_me
 		FROM likes
 		WHERE entry_id = ANY($1::uuid[])
-	`, entryIDs)
+		GROUP BY entry_id, reaction
+		ORDER BY entry_id, reaction_count DESC, reaction ASC
+	`, entryIDs, viewerID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
-	type reactionAgg struct {
-		totalCount  int
-		likedByMe   bool
-		myReactions []string
-		counts      map[string]int
-		myReaction  map[string]bool
-	}
-
-	aggMap := make(map[string]*reactionAgg, len(entries))
-
 	for rows.Next() {
-		var eID, uID, reac string
-		if err := rows.Scan(&eID, &uID, &reac); err != nil {
+		var eID, reac string
+		var count int
+		var reactedByMe bool
+		if err := rows.Scan(&eID, &reac, &count, &reactedByMe); err != nil {
 			return err
 		}
-		agg, exists := aggMap[eID]
+		ptr, exists := entryMap[eID]
 		if !exists {
-			agg = &reactionAgg{
-				counts:     make(map[string]int),
-				myReaction: make(map[string]bool),
-			}
-			aggMap[eID] = agg
+			continue
 		}
-		agg.totalCount++
-		agg.counts[reac]++
-		if uID == viewerID {
-			agg.likedByMe = true
-			if !agg.myReaction[reac] {
-				agg.myReaction[reac] = true
-				agg.myReactions = append(agg.myReactions, reac)
-			}
+		ptr.LikeCount += count
+		ptr.Reactions = append(ptr.Reactions, models.ReactionCount{
+			Reaction:    reac,
+			Count:       count,
+			ReactedByMe: reactedByMe,
+		})
+		if reactedByMe {
+			ptr.LikedByMe = true
+			ptr.MyReactions = append(ptr.MyReactions, reac)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -217,41 +210,11 @@ func (r Feed) populateReactions(ctx context.Context, viewerID string, entries []
 
 	for i := range entries {
 		ptr := entryMap[entries[i].ID]
-		agg, ok := aggMap[entries[i].ID]
-		if !ok {
-			ptr.LikeCount = 0
-			ptr.LikedByMe = false
-			ptr.MyReaction = ""
-			ptr.MyReactions = []string{}
-			ptr.Reactions = []models.ReactionCount{}
-			continue
-		}
-
-		ptr.LikeCount = agg.totalCount
-		ptr.LikedByMe = agg.likedByMe
-		ptr.MyReactions = agg.myReactions
-		if len(agg.myReactions) > 0 {
-			ptr.MyReaction = agg.myReactions[0]
+		if len(ptr.MyReactions) > 0 {
+			ptr.MyReaction = ptr.MyReactions[0]
 		} else {
 			ptr.MyReaction = ""
 		}
-
-		reactionCounts := make([]models.ReactionCount, 0, len(agg.counts))
-		for reac, count := range agg.counts {
-			reactionCounts = append(reactionCounts, models.ReactionCount{
-				Reaction:    reac,
-				Count:       count,
-				ReactedByMe: agg.myReaction[reac],
-			})
-		}
-
-		sort.Slice(reactionCounts, func(i, j int) bool {
-			if reactionCounts[i].Count == reactionCounts[j].Count {
-				return reactionCounts[i].Reaction < reactionCounts[j].Reaction
-			}
-			return reactionCounts[i].Count > reactionCounts[j].Count
-		})
-		ptr.Reactions = reactionCounts
 	}
 
 	return nil
@@ -319,7 +282,8 @@ func (r Feed) GetEntryReactions(ctx context.Context, viewerID, entryID string) (
 		FROM likes l
 		JOIN users u ON u.id = l.user_id
 		WHERE l.entry_id = $1
-		ORDER BY l.created_at DESC`, entryID)
+		ORDER BY l.created_at DESC
+		LIMIT 200`, entryID)
 	if err != nil {
 		return nil, err
 	}

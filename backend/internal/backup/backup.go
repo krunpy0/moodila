@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"moodshare/internal/db"
+	"net/url"
 	"os"
 	"os/exec"
 	"sort"
@@ -15,7 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
@@ -153,38 +154,91 @@ func PerformBackup(ctx context.Context, cfg Config) error {
 	return nil
 }
 
+// pgDumpArgsAndEnv parses a PostgreSQL connection URL into pg_dump CLI flags
+// and extra environment variables, keeping any password strictly out of argv.
+func pgDumpArgsAndEnv(dbURL string) ([]string, []string, error) {
+	u, err := url.Parse(strings.TrimSpace(dbURL))
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse database URL: %w", err)
+	}
+	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
+		return nil, nil, fmt.Errorf("unsupported database URL scheme %q", u.Scheme)
+	}
+	if u.Hostname() == "" {
+		return nil, nil, fmt.Errorf("database URL missing host")
+	}
+
+	args := []string{"--clean", "--if-exists", "--host=" + u.Hostname()}
+	if port := u.Port(); port != "" {
+		args = append(args, "--port="+port)
+	}
+
+	var extraEnv []string
+	if u.User != nil {
+		if user := u.User.Username(); user != "" {
+			args = append(args, "--username="+user)
+		}
+		if pass, hasPass := u.User.Password(); hasPass {
+			extraEnv = append(extraEnv, "PGPASSWORD="+pass)
+		}
+	}
+
+	if dbName := strings.TrimPrefix(u.Path, "/"); dbName != "" {
+		args = append(args, "--dbname="+dbName)
+	}
+	if sslMode := u.Query().Get("sslmode"); sslMode != "" {
+		extraEnv = append(extraEnv, "PGSSLMODE="+sslMode)
+	}
+	return args, extraEnv, nil
+}
+
 // createDump attempts pg_dump first; falls back to pure Go SQL exporter.
-func createDump(ctx context.Context, dbURL, outputPath string) error {
+func createDump(ctx context.Context, dbURL, outputPath string) (retErr error) {
 	outFile, err := os.Create(outputPath)
 	if err != nil {
 		return fmt.Errorf("cannot create output file: %w", err)
 	}
-	defer outFile.Close()
+	defer func() {
+		if cerr := outFile.Close(); cerr != nil && retErr == nil {
+			retErr = fmt.Errorf("close dump file: %w", cerr)
+		}
+	}()
 
 	gzWriter := gzip.NewWriter(outFile)
-	defer gzWriter.Close()
+	defer func() {
+		if cerr := gzWriter.Close(); cerr != nil && retErr == nil {
+			retErr = fmt.Errorf("close gzip writer: %w", cerr)
+		}
+	}()
 
 	// Method A: Check if pg_dump is available in system PATH
 	if _, lookErr := exec.LookPath("pg_dump"); lookErr == nil {
-		log.Println("[backup] Using system 'pg_dump' utility")
-		cmd := exec.CommandContext(ctx, "pg_dump", "--dbname="+dbURL, "--clean", "--if-exists")
-		cmd.Stdout = gzWriter
-		var stderr strings.Builder
-		cmd.Stderr = &stderr
+		args, extraEnv, parseErr := pgDumpArgsAndEnv(dbURL)
+		if parseErr != nil {
+			log.Printf("[backup] pg_dump skipped (invalid URL: %v), falling back to Go SQL exporter", parseErr)
+		} else {
+			log.Println("[backup] Using system 'pg_dump' utility")
+			cmd := exec.CommandContext(ctx, "pg_dump", args...)
+			cmd.Env = append(os.Environ(), extraEnv...)
+			cmd.Stdout = gzWriter
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
 
-		if err := cmd.Run(); err == nil {
-			return nil
-		}
-		log.Printf("[backup] pg_dump failed (%v: %s), falling back to Go SQL exporter", err, stderr.String())
+			if err := cmd.Run(); err == nil {
+				return nil
+			} else {
+				log.Printf("[backup] pg_dump failed (%v: %s), falling back to Go SQL exporter", err, stderr.String())
+			}
 
-		// Clean up any partial output from pg_dump before falling back to avoid corrupt mixed archive
-		if truncErr := outFile.Truncate(0); truncErr != nil {
-			return fmt.Errorf("reset dump file after pg_dump failure: %w", truncErr)
+			// Clean up any partial output from pg_dump before falling back to avoid corrupt mixed archive
+			if truncErr := outFile.Truncate(0); truncErr != nil {
+				return fmt.Errorf("reset dump file after pg_dump failure: %w", truncErr)
+			}
+			if _, seekErr := outFile.Seek(0, io.SeekStart); seekErr != nil {
+				return fmt.Errorf("seek dump file after pg_dump failure: %w", seekErr)
+			}
+			gzWriter.Reset(outFile)
 		}
-		if _, seekErr := outFile.Seek(0, io.SeekStart); seekErr != nil {
-			return fmt.Errorf("seek dump file after pg_dump failure: %w", seekErr)
-		}
-		gzWriter.Reset(outFile)
 	}
 
 	// Method B: Pure Go SQL Exporter fallback
@@ -200,12 +254,21 @@ func dumpGoNative(ctx context.Context, dbURL string, w io.Writer) error {
 	}
 	defer pool.Close()
 
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return fmt.Errorf("begin read-only transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
 	header := fmt.Sprintf("-- Moodila Database Dump\n-- Date: %s\n\nSET statement_timeout = 0;\nSET client_encoding = 'UTF8';\nSET standard_conforming_strings = on;\nSET check_function_bodies = false;\nSET xmloption = content;\nSET client_min_messages = warning;\nSET row_security = off;\n\n-- Temporarily disable foreign key checks during import\nSET session_replication_role = 'replica';\n\n", time.Now().Format(time.RFC3339))
 	if _, err := io.WriteString(w, header); err != nil {
 		return err
 	}
 
-	tables, err := getTablesInDependencyOrder(ctx, pool)
+	tables, err := getTablesInDependencyOrder(ctx, tx)
 	if err != nil {
 		return fmt.Errorf("failed to determine table order: %w", err)
 	}
@@ -218,10 +281,9 @@ func dumpGoNative(ctx context.Context, dbURL string, w io.Writer) error {
 		}
 
 		// Query rows from table
-		qRows, err := pool.Query(ctx, fmt.Sprintf(`SELECT * FROM "%s";`, table))
+		qRows, err := tx.Query(ctx, fmt.Sprintf(`SELECT * FROM "%s";`, table))
 		if err != nil {
-			log.Printf("[backup] warning: error querying table %s: %v", table, err)
-			continue
+			return fmt.Errorf("query table %s: %w", table, err)
 		}
 
 		fieldDescs := qRows.FieldDescriptions()
@@ -234,7 +296,8 @@ func dumpGoNative(ctx context.Context, dbURL string, w io.Writer) error {
 		for qRows.Next() {
 			vals, err := qRows.Values()
 			if err != nil {
-				continue
+				qRows.Close()
+				return fmt.Errorf("read row from table %s: %w", table, err)
 			}
 
 			var escapedVals []string
@@ -248,6 +311,10 @@ func dumpGoNative(ctx context.Context, dbURL string, w io.Writer) error {
 				return err
 			}
 		}
+		if err := qRows.Err(); err != nil {
+			qRows.Close()
+			return fmt.Errorf("iterate table %s: %w", table, err)
+		}
 		qRows.Close()
 	}
 
@@ -256,12 +323,16 @@ func dumpGoNative(ctx context.Context, dbURL string, w io.Writer) error {
 		return err
 	}
 
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit read-only transaction: %w", err)
+	}
+
 	return nil
 }
 
 // getTablesInDependencyOrder fetches table names from public schema sorted in topological dependency order (parents before children).
-func getTablesInDependencyOrder(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
-	rows, err := pool.Query(ctx, `
+func getTablesInDependencyOrder(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	rows, err := tx.Query(ctx, `
 		SELECT table_name
 		FROM information_schema.tables
 		WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
@@ -275,16 +346,17 @@ func getTablesInDependencyOrder(ctx context.Context, pool *pgxpool.Pool) ([]stri
 	tableSet := make(map[string]bool)
 	for rows.Next() {
 		var name string
-		if err := rows.Scan(&name); err == nil {
-			tables = append(tables, name)
-			tableSet[name] = true
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan table name failed: %w", err)
 		}
+		tables = append(tables, name)
+		tableSet[name] = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("scan table names failed: %w", err)
 	}
 
-	fkRows, err := pool.Query(ctx, `
+	fkRows, err := tx.Query(ctx, `
 		SELECT
 			tc.table_name AS child_table,
 			ccu.table_name AS parent_table
@@ -298,18 +370,23 @@ func getTablesInDependencyOrder(ctx context.Context, pool *pgxpool.Pool) ([]stri
 		WHERE tc.constraint_type = 'FOREIGN KEY'
 		  AND tc.table_schema = 'public';
 	`)
+	if err != nil {
+		return nil, fmt.Errorf("query foreign keys failed: %w", err)
+	}
+	defer fkRows.Close()
 
 	deps := make(map[string][]string)
-	if err == nil {
-		defer fkRows.Close()
-		for fkRows.Next() {
-			var child, parent string
-			if err := fkRows.Scan(&child, &parent); err == nil {
-				if child != parent && tableSet[child] && tableSet[parent] {
-					deps[child] = append(deps[child], parent)
-				}
-			}
+	for fkRows.Next() {
+		var child, parent string
+		if err := fkRows.Scan(&child, &parent); err != nil {
+			return nil, fmt.Errorf("scan foreign key failed: %w", err)
 		}
+		if child != parent && tableSet[child] && tableSet[parent] {
+			deps[child] = append(deps[child], parent)
+		}
+	}
+	if err := fkRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate foreign keys failed: %w", err)
 	}
 
 	return sortTablesTopologically(tables, deps), nil
