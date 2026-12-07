@@ -8,12 +8,12 @@
 
 ```text
 moodila/
-├── AGENTS.MD                     # Компактный главный контекстный файл для AI-агентов
+├── AGENTS.md                     # Компактный главный контекстный файл для AI-агентов
 ├── README.md                     # Документация проекта для разработчиков и развертывания
 ├── docker-compose.yml            # Локальный запуск PostgreSQL в Docker
 ├── docker-compose.loadtest.yml   # Стенд нагрузочного тестирования (Postgres + API с лимитами ресурсов)
 ├── .github/
-│   └── workflows/go.yml          # CI/CD пайплайн (сборка, SCP на сервер, запуск deploy.sh)
+│   └── workflows/go.yml          # CI/CD (тесты, сборка, SCP на сервер, запуск deploy.sh)
 ├── backend/                      # Серверная часть на Go
 ├── frontend/                     # Клиентская часть (React 19 + Vite 8 + Tailwind CSS)
 ├── docs/                         # Полная проектная документация и ADR
@@ -51,7 +51,7 @@ backend/
 │   │   ├── features.go           # Доступность сезонных тем и фич (/app/features)
 │   │   ├── feed.go               # Социальная лента, лайки/реакции, комментарии
 │   │   ├── friends.go            # Поиск пользователей, заявки, управление дефолтами приватности
-│   │   ├── health.go             # Проверка статуса сервера и подключения к БД (/health)
+│   │   ├── health.go             # /health возвращает HTTP 200 и результат ping БД в JSON
 │   │   ├── notifications.go      # Ин-апп уведомления, счетчик непрочитанных, настройки
 │   │   ├── push_notifications.go # VAPID публичный ключ, подписка/отписка на Web Push
 │   │   ├── stats.go              # Аналитика настроения, корреляция тегов, инсайты
@@ -99,7 +99,7 @@ backend/
 │   │       └── vapid.go          # Загрузка и декодирование VAPID ключей
 │   └── storage/                  # Клиент объектного хранилища S3
 │       └── s3.go                 # Генерация presigned URL, стриминг Put, Delete
-├── migrations/                   # SQL-миграции 0001–0024
+├── migrations/                   # Нумерованные SQL-миграции
 │   └── migrations.go             # Встраивание файлов миграций через embed.FS
 ├── Dockerfile                    # Multi-stage production build (alpine:3.21)
 └── go.mod / go.sum               # Модуль moodshare (Go 1.25)
@@ -209,7 +209,7 @@ frontend/
 
 | Задача | Файлы бэкенда | Файлы фронтенда | База данных |
 |---|---|---|---|
-| **Изменение полей записи дневника** (новые атрибуты, эмодзи, вложения) | `internal/models/entry.go`<br>`internal/handlers/entries.go`<br>`internal/repository/entries.go` | `src/api/entries.js`<br>`src/api/queries.js`<br>`src/pages/AddEntry.jsx`<br>`src/pages/Home.jsx`<br>`src/pages/Calendar.jsx` | Новая миграция со следующим свободным номером (после 0024) |
+| **Изменение полей записи дневника** (новые атрибуты, эмодзи, вложения) | `internal/models/entry.go`<br>`internal/handlers/entries.go`<br>`internal/repository/entries.go` | `src/api/entries.js`<br>`src/api/queries.js`<br>`src/pages/AddEntry.jsx`<br>`src/pages/Home.jsx`<br>`src/pages/Calendar.jsx` | Новая миграция со следующим номером в каталоге |
 | **Оптимизация или изменение алгоритма социальной ленты** | `internal/repository/feed.go`<br>`internal/handlers/feed.go`<br>`cmd/verify_feed/main.go` | `src/api/feed.js`<br>`src/pages/Feed.jsx`<br>`src/api/queries.js` | Индексы в `migrations/` при необходимости |
 | **Изменение системы приватности или видимости** | `internal/repository/entries.go`<br>`internal/repository/friends.go`<br>`internal/handlers/friends.go` | `src/components/FriendPrivacyModal.jsx`<br>`src/pages/AddEntry.jsx`<br>`src/pages/Friends.jsx` | Таблицы `user_friend_visibility` и `entry_friend_visibility` |
 | **Добавление нового типа уведомлений** | `internal/models/notification.go`<br>`internal/repository/notifications.go`<br>`internal/services/push/push.go` | `src/components/NotificationCenterModal.jsx`<br>`public/sw-push.js`<br>`src/i18n/ru.js`, `en.js` | Таблицы `notifications`, `notification_settings` |
