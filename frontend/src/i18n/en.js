@@ -486,6 +486,7 @@ export const en = {
     appSettings: "App settings",
     preferences: "Preferences",
     privacyAndSecurity: "Privacy & Security",
+    entrySavePrivacy: "Moodila keeps two overall counts to see how often people save via Quick Mood Log and the full form. The counts contain no account details or journal content.",
     account: "Account",
     theme: "Theme",
     changeTheme: "Change theme",
@@ -641,6 +642,9 @@ export const en = {
   // Admin & Announcements
   admin: {
     title: "Administration",
+    entrySaveCounts: "How entries are saved",
+    entrySaveCountsDesc: "Successful saves since measurement began, including edits.",
+    fullEntryForm: "Full entry form",
     subtitle: "Manage system announcements and platform broadcasts",
     adminMode: "Admin Mode",
     accessDenied: "Access Denied",

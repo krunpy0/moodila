@@ -19,6 +19,7 @@ import { AdminSkeleton } from '../components/skeleton/PageSkeletons'
 import { useModalKeyboard } from '../hooks/useModalKeyboard'
 import { useLanguage } from '../context/LanguageContext'
 import AdminReports from '../components/AdminReports'
+import AdminEntrySaveCounts from '../components/AdminEntrySaveCounts'
 
 function getFutureISO(hours) {
   const d = new Date()
@@ -238,6 +239,8 @@ export default function Admin() {
             {t('admin.adminMode', 'Admin Mode')}
           </span>
         </header>
+
+        <AdminEntrySaveCounts />
 
         {/* Navigation Tabs: Announcements / Reports */}
         <div className="flex items-center gap-2 mb-lg border-b border-outline-variant/20 pb-3">

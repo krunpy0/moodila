@@ -686,9 +686,9 @@ export default function Profile() {
                     </button>
                   </div>
 
-                  {/* Privacy policy */}
-
-                  {/* Terms of service */}
+                  <p className="mt-sm border-t border-surface-container-low pt-sm text-body-sm text-on-surface-variant">
+                    {t("profile.entrySavePrivacy")}
+                  </p>
                 </div>
 
                 {/* Category 3: Account / Danger Zone */}

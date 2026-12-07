@@ -137,7 +137,8 @@ export function createDemoFetch({ now = new Date(), language = "en" } = {}) {
     }
     if (path.startsWith("/entries/friend/")) return json([...entries.values()]);
     if (path === "/entries" && method === "POST") {
-      const entry = { ...entries.get(body.date), ...body, id: `demo-${body.date}`, user_id: user.id };
+      const { save_source: _saveSource, ...entryFields } = body;
+      const entry = { ...entries.get(body.date), ...entryFields, id: `demo-${body.date}`, user_id: user.id };
       entries.set(body.date, entry);
       return json(entry);
     }

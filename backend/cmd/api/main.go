@@ -290,6 +290,7 @@ func main() {
 	authorized.POST("/announcements/:id/read", mutationLimiter, announcementsHandler.MarkRead)
 
 	admin := router.Group("/admin", middleware.Auth(cfg.JWTSecret), middleware.CSRF(), middleware.Admin(usersRepo))
+	admin.GET("/entry-save-counts", readLimiter, entries.SaveCountsAdmin)
 	admin.GET("/announcements", readLimiter, announcementsHandler.ListAdmin)
 	admin.GET("/announcements/:id/stats", readLimiter, announcementsHandler.GetStatsAdmin)
 	admin.POST("/announcements", mutationLimiter, announcementsHandler.CreateAdmin)

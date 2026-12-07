@@ -81,6 +81,7 @@ export default function Home() {
     haptics.impact();
     saveMutation.mutate(
       {
+        save_source: "quick_mood_log",
         date: todayKey,
         mood: val,
         tags: todayEntry?.tags || [],

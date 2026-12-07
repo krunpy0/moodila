@@ -19,6 +19,7 @@ export const queryKeys = {
   activePrompt: ['announcements', 'activePrompt'],
   announcementsInbox: ['announcements', 'inbox'],
   adminAnnouncements: ['admin', 'announcements'],
+  adminEntrySaveCounts: ['admin', 'entrySaveCounts'],
   announcementStats: (id) => ['admin', 'announcements', id, 'stats'],
   stats: (period = 'month') => ['stats', period],
   tagStats: (tag, from, to) => ['stats', 'tag', { tag, from, to }],

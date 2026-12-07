@@ -281,7 +281,7 @@ export default function AddEntry() {
       return
     }
 
-    let payload = { ...form }
+    const payload = { ...form, save_source: 'full_form' }
 
     const overridesPayload = []
     friendsList.forEach((friend) => {

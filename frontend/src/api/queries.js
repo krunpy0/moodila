@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSession, verifyEmail, resendVerification } from './auth'
-import { searchEntries, getEntrySearchTags, deleteEntry, getEntry, getEntriesByMonth, getEntrySummary, getFriendEntriesByMonth, getStats, getTagStats, saveEntry, updateEntryVisibility } from './entries'
+import { searchEntries, getEntrySearchTags, deleteEntry, getEntry, getEntriesByMonth, getEntrySummary, getEntrySaveCounts, getFriendEntriesByMonth, getStats, getTagStats, saveEntry, updateEntryVisibility } from './entries'
 import { likeEntry, getFeed, getEntryReactions, getComments, addComment, deleteComment, editComment } from './feed'
 import { acceptFriendRequest, cancelFriendRequest, copyFriendInviteToken, createFriendInvite, declineFriendRequest, getFriendInvites, getFriends, getPendingFriends, redeemFriendInvite, revokeFriendInvite, searchUsers, sendFriendRequest, unfriendUser, getFriendVisibilityDefaults, setFriendVisibilityDefault } from './friends'
 import { getMyProfile, updateMyProfile, getFriendProfile, blockUser, unblockUser, getBlockedUsers, reportContent, getAdminReports, updateAdminReportStatus, deleteAdminReportedContent } from './users'
@@ -600,6 +600,9 @@ export const useUnreadAnnouncementsQuery = (enabled = true) =>
 
 export const useAdminAnnouncementsQuery = (enabled = true) =>
   useQuery({ queryKey: queryKeys.adminAnnouncements, meta: { suppressToast: true }, queryFn: getAdminAnnouncements, enabled, staleTime: STALE_TIMES.REALTIME })
+
+export const useAdminEntrySaveCountsQuery = () =>
+  useQuery({ queryKey: queryKeys.adminEntrySaveCounts, meta: { suppressToast: true }, queryFn: getEntrySaveCounts, staleTime: STALE_TIMES.REALTIME })
 
 export const useAdminAnnouncementStatsQuery = (id, enabled = true) =>
   useQuery({

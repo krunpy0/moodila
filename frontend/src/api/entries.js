@@ -27,6 +27,8 @@ export const getTagStats = async (tag, from, to, signal) => {
 export const saveEntryDirect = (entry) =>
   api('/entries', { method: 'POST', body: JSON.stringify(entry) })
 
+export const getEntrySaveCounts = () => api('/admin/entry-save-counts')
+
 export const saveEntry = async (entry, userId = null) => {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return saveOfflineEntry(entry, userId)

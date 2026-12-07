@@ -28,6 +28,7 @@ type friendOverrideInput struct {
 }
 
 type entryInput struct {
+	SaveSource        string                `json:"save_source"`
 	SupportPreference *string               `json:"support_preference"`
 	Date              string                `json:"date"`
 	Mood              int                   `json:"mood"`
@@ -144,6 +145,14 @@ func (h Entries) Save(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not save entry"})
 		return
 	}
+	if input.SaveSource == "quick_mood_log" || input.SaveSource == "full_form" {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 150*time.Millisecond)
+		err := h.Entries.CountSave(ctx, input.SaveSource)
+		cancel()
+		if err != nil {
+			log.Printf("[WARN] Could not increment entry save count: %v", err)
+		}
+	}
 	if len(replaced) > 0 {
 		h.cleanupAttachments(c.Request.Context(), userID, replaced)
 	}
@@ -159,6 +168,16 @@ func (h Entries) Save(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, h.resolveEntry(entry))
+}
+
+func (h Entries) SaveCountsAdmin(c *gin.Context) {
+	counts, err := h.Entries.SaveCounts(c.Request.Context())
+	if err != nil {
+		log.Printf("[ERROR] Could not load entry save counts: %v", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "entry save counts unavailable"})
+		return
+	}
+	c.JSON(http.StatusOK, counts)
 }
 
 func (h Entries) resolveEntry(e models.Entry) models.Entry {
