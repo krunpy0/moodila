@@ -109,12 +109,9 @@ export const wrappedRu = {
       commenter: 'Главный собеседник',
       anchor: 'Рядом в непростые дни',
       recipient: 'Кому ты дарил тепло',
-      strength: 'Индекс тепла',
-      flip: 'Нажми, чтобы перевернуть',
-      flipBack: 'Нажми, чтобы вернуться',
+      strength: 'Индекс тепла: {score}',
       signature: 'Твой жест года',
       balance: 'Отдано {given} · получено {received}',
-      newFriends: '+{count} в {year}',
       reactionsBreakdown: 'Реакции на твои записи',
     },
     book: {

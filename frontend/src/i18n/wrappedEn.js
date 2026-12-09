@@ -109,12 +109,9 @@ export const wrappedEn = {
       commenter: 'Top conversationalist',
       anchor: 'There on tough days',
       recipient: 'Who you cheered on',
-      strength: 'Warmth index',
-      flip: 'Tap to flip',
-      flipBack: 'Tap to flip back',
+      strength: 'Warmth index: {score}',
       signature: 'Your gesture of the year',
       balance: 'Given {given} · received {received}',
-      newFriends: '+{count} in {year}',
       reactionsBreakdown: 'Reactions on your entries',
     },
     book: {
