@@ -39,30 +39,43 @@ func TestWrappedCalendar(t *testing.T) {
 		return w
 	}
 	for _, tt := range []struct {
-		date  string
-		promo bool
-		year  int
+		date, zone string
+		promo      bool
+		year       int
 	}{
-		{"2026-11-30", false, 2025}, {"2026-12-01", true, 2026},
-		{"2027-01-15", true, 2026}, {"2027-01-16", false, 2026},
-		{"2026-11-30T19:00:00Z", true, 2026},
+		{"2025-12-31", "Asia/Yekaterinburg", false, 0},
+		{"2026-12-01", "Asia/Yekaterinburg", false, 0},
+		{"2026-12-10T02:59:59Z", "Asia/Yekaterinburg", false, 0},
+		{"2026-12-10T02:59:59Z", "America/Los_Angeles", false, 0},
+		{"2026-12-10T03:00:00Z", "Asia/Yekaterinburg", true, 2026},
+		{"2026-12-10T03:00:00Z", "America/Los_Angeles", true, 2026},
+		{"2027-01-15", "Asia/Yekaterinburg", true, 2026},
+		{"2027-01-16", "Asia/Yekaterinburg", false, 2026},
+		{"2027-11-30T19:00:00Z", "Asia/Yekaterinburg", true, 2027},
 	} {
-		w := call("/app/features", tt.date, "Asia/Yekaterinburg")
+		w := call("/app/features", tt.date, tt.zone)
 		var features FeaturesResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &features); err != nil {
 			t.Fatal(err)
 		}
-		if got := features.Wrapped; got != (WrappedFeature{Enabled: true, PromoActive: tt.promo, ActiveYear: tt.year}) {
-			t.Errorf("%s: %+v", tt.date, got)
+		if got := features.Wrapped; got != (WrappedFeature{Enabled: tt.year != 0, PromoActive: tt.promo, ActiveYear: tt.year}) {
+			t.Errorf("%s (%s): %+v", tt.date, tt.zone, got)
 		}
+	}
+	if w := call("/stats/wrapped?year=2026", "2026-12-10T02:59:59Z", "Europe/Moscow"); w.Code != http.StatusNotFound {
+		t.Errorf("before launch: got %d, want 404", w.Code)
+	}
+	if w := call("/stats/wrapped?year=2026", "2026-12-10T03:00:00Z", "Europe/Moscow"); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("at launch: got %d, want 503 from the missing test database", w.Code)
 	}
 	for _, tt := range []struct {
 		query, zone string
 		status      int
 	}{
-		{"year=oops", "", 400}, {"year=2019", "", 400}, {"year=2028", "", 400},
-		{"year=2025&compare_year=2025", "", 400}, {"year=2025", "unknown", 400},
-		{"year=2027", "", 404}, {"year=2026", "", 503},
+		{"year=oops", "", 400}, {"year=2024", "", 400}, {"year=2025", "", 400}, {"year=2028", "", 400},
+		{"year=2026&compare_year=2024", "", 400}, {"year=2026&compare_year=2025", "", 400},
+		{"year=2026&compare_year=2026", "", 400}, {"year=2026", "unknown", 400},
+		{"year=2027", "", 404}, {"year=2026", "", 503}, {"", "", 503},
 	} {
 		w := call("/stats/wrapped?"+tt.query, "2027-01-03", tt.zone)
 		if w.Code != tt.status || w.Header().Get("Cache-Control") != "private, no-store" {
@@ -70,6 +83,12 @@ func TestWrappedCalendar(t *testing.T) {
 		}
 	}
 	t.Setenv("WRAPPED_OVERRIDE", "true")
+	if w := call("/stats/wrapped", "2025-12-31", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("force enable before first supported year: %d", w.Code)
+	}
+	if w := call("/stats/wrapped", "2026-07-01", ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("force enable first year: %d", w.Code)
+	}
 	if w := call("/stats/wrapped?year=2027", "2027-07-01", ""); w.Code != 503 {
 		t.Fatalf("force enable: %d", w.Code)
 	}

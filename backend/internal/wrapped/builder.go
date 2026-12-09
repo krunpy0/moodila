@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	MinYear     = 2020
+	MinYear     = 2026
 	MiniMinimum = 5
 	FullMinimum = 15
 )

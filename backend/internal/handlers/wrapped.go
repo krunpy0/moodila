@@ -29,18 +29,26 @@ type WrappedFeature struct {
 	ActiveYear  int  `json:"active_year"`
 }
 
+var wrapped2026OpensAt = time.Date(2026, time.December, 10, 3, 0, 0, 0, time.UTC) // 06:00 Moscow time
+
 func wrappedFeature(now time.Time) WrappedFeature {
-	feature := WrappedFeature{Enabled: true, ActiveYear: now.Year() - 1}
+	year := now.Year()
+	if year < wrapped.MinYear {
+		return WrappedFeature{}
+	}
 	if override, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("WRAPPED_OVERRIDE"))); err == nil {
 		if !override {
 			return WrappedFeature{}
 		}
-		feature.PromoActive, feature.ActiveYear = true, now.Year()
-		return feature
+		return WrappedFeature{Enabled: true, PromoActive: true, ActiveYear: year}
 	}
+	if now.Before(wrapped2026OpensAt) {
+		return WrappedFeature{}
+	}
+	feature := WrappedFeature{Enabled: true, ActiveYear: year - 1}
 	switch {
 	case now.Month() == time.December:
-		feature.PromoActive, feature.ActiveYear = true, now.Year()
+		feature.PromoActive, feature.ActiveYear = true, year
 	case now.Month() == time.January && now.Day() <= 15:
 		feature.PromoActive = true
 	}

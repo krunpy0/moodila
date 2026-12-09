@@ -119,7 +119,7 @@ Gemini 4 Neon: Ниже — разбор категорий Spotify Wrapped 2024
 ### Шаг 2. Календарное окно и точки входа (Discovery)
 - Расширить [backend/internal/handlers/features.go](file:///F:/moodila/backend/internal/handlers/features.go) (`GET /app/features`):
   - Добавить структуру `WrappedFeature`: `{ enabled, promo_active, active_year }`.
-  - Промо-окно баннера: **1 декабря – 15 января** (поддержка `WRAPPED_OVERRIDE` и `X-Mock-Date`, как для сезонных тем).
+  - Промо-окно баннера **1 декабря – 15 января**. Для Wrapped 2026 старт перенесён на **10 декабря в 06:00 по Москве**. Поддерживаются `WRAPPED_OVERRIDE` и `X-Mock-Date`.
   - Вне промо-окна завершённые прошлые годы остаются доступны в архиве на странице [Stats.jsx](file:///F:/moodila/frontend/src/pages/Stats.jsx).
 - Точки входа на фронтенде:
   1. Яркая карточка-баннер вверху [Home.jsx](file:///F:/moodila/frontend/src/pages/Home.jsx) (в промо-окно, с возможностью свернуть).

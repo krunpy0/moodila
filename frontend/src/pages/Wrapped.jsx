@@ -17,7 +17,7 @@ export default function Wrapped() {
   const { state } = useLocation()
   const navigate = useNavigate()
   const year = /^\d{4}$/.test(param) ? Number(param) : 0
-  const valid = year >= 2020
+  const valid = year >= 2026
   const query = useWrappedQuery(year, undefined, valid)
   const data = query.data?.year === year ? query.data : undefined
   const { ui } = useWrappedText()
