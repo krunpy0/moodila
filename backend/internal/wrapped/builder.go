@@ -18,6 +18,10 @@ const (
 	FullMinimum = 15
 )
 
+var blockedTags = []string{
+	"suicidal", "суицидально", "суицидальные мысли",
+}
+
 var difficultTags = []string{
 	"suicidal", "суицидально", "суицидальные мысли",
 	"anxious", "тревога", "overwhelmed", "перегрузка", "lonely", "одиночество",
@@ -89,7 +93,7 @@ func Build(data Data) models.WrappedResponse {
 		}
 	}
 	response.Numbers = numbers
-	data.Intro.Tags = slices.DeleteFunc(slices.Clone(data.Intro.Tags), sensitiveTag)
+	data.Intro.Tags = slices.DeleteFunc(slices.Clone(data.Intro.Tags), blockedTag)
 	if data.Intro.Tags == nil {
 		data.Intro.Tags = []string{}
 	}
@@ -98,7 +102,7 @@ func Build(data Data) models.WrappedResponse {
 	var monthTags [12][]TagAggregate
 	var currentTags, previousTags []TagAggregate
 	for _, tag := range data.Tags {
-		if sensitiveTag(tag.Tag) {
+		if blockedTag(tag.Tag) {
 			continue
 		}
 		if tag.Year == data.Year {
@@ -109,9 +113,12 @@ func Build(data Data) models.WrappedResponse {
 		}
 	}
 	ranked := rankTags(currentTags)
-	response.Tags = buildTags(ranked, data.Weekdays)
+	nonDifficult := slices.DeleteFunc(slices.Clone(ranked), func(tag models.WrappedTag) bool {
+		return difficultTag(tag.Tag)
+	})
+	response.Tags = buildTags(ranked, nonDifficult, data.Weekdays)
 	response.Archetype = archetype(data)
-	response.Book = book(numbers, data.Year, ranked)
+	response.Book = book(numbers, data.Year, nonDifficult)
 	if n < FullMinimum {
 		return response
 	}
@@ -130,7 +137,7 @@ func Build(data Data) models.WrappedResponse {
 	}
 	response.Streak = &data.Streak
 	response.Receipt = months
-	response.Quiz = quiz(data.Year, ranked, data.Months)
+	response.Quiz = quiz(data.Year, nonDifficult, data.Months)
 	response.Evolution = evolution(months, currentTags)
 	response.OpennessStatus = openness(data)
 	response.Social = data.Social
@@ -152,7 +159,11 @@ func round(n float64) float64 {
 	return math.Round(n*10) / 10
 }
 
-func sensitiveTag(tag string) bool {
+func blockedTag(tag string) bool {
+	return slices.Contains(blockedTags, strings.ToLower(strings.TrimSpace(tag)))
+}
+
+func difficultTag(tag string) bool {
 	return slices.Contains(difficultTags, strings.ToLower(strings.TrimSpace(tag)))
 }
 
@@ -187,9 +198,9 @@ func topTag(tags []models.WrappedTag) string {
 	return tags[0].Tag
 }
 
-func buildTags(ranked []models.WrappedTag, weekdays []models.WrappedDay) *models.WrappedTags {
+func buildTags(ranked, nonDifficult []models.WrappedTag, weekdays []models.WrappedDay) *models.WrappedTags {
 	tags := &models.WrappedTags{Top: slices.Clone(ranked[:min(5, len(ranked))])}
-	for _, tag := range ranked {
+	for _, tag := range nonDifficult {
 		if tag.EntryCount >= 3 && (tags.Booster == nil || tag.AvgMood > tags.Booster.AvgMood) {
 			tags.Booster = &tag
 		}
