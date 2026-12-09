@@ -138,41 +138,44 @@ func TestWrappedIntegration(t *testing.T) {
 	exec(`
 		INSERT INTO entries (user_id, date, mood, tags, text, created_at, is_hidden, photo_url, audio_url, audio_duration, support_preference)
 		SELECT $1, d,
-			CASE WHEN d = '2024-01-02' THEN 2 ELSE 4 END,
-			CASE WHEN d = '2024-02-28' THEN ARRAY['Calm','calm'] ELSE ARRAY['Calm','calm','Suicidal'] END,
-			E'  two\twords  ', '2024-03-01 18:30Z', d = '2024-01-01',
-			CASE WHEN d = '2024-01-01' THEN $1::uuid::text || '/photo.jpg'
-			     WHEN d = '2024-02-28' THEN $1::uuid::text || '/bright.jpg' END,
-			CASE WHEN d = '2024-01-01' THEN $1::uuid::text || '/voice.ogg' END,
-			CASE WHEN d = '2024-01-01' THEN 72 END,
-			CASE WHEN d = '2024-01-02' THEN 'listen' ELSE '' END
-		FROM (SELECT '2024-01-01'::date + n AS d FROM generate_series(0,11) n
-			UNION ALL SELECT unnest(ARRAY['2024-02-28','2024-02-29','2024-03-01']::date[])) dates;
+			CASE WHEN d = '2028-01-02' THEN 2 ELSE 4 END,
+			CASE WHEN d = '2028-02-28' THEN ARRAY['Calm','calm'] ELSE ARRAY['Calm','calm','Suicidal'] END,
+			E'  two\twords  ', '2028-03-01 18:30Z', d = '2028-01-01',
+			CASE WHEN d = '2028-01-01' THEN $1::uuid::text || '/photo.jpg'
+			     WHEN d = '2028-02-28' THEN $1::uuid::text || '/bright.jpg' END,
+			CASE WHEN d = '2028-01-01' THEN $1::uuid::text || '/voice.ogg' END,
+			CASE WHEN d = '2028-01-01' THEN 72 END,
+			CASE WHEN d = '2028-01-02' THEN 'listen' ELSE '' END
+		FROM (SELECT '2028-01-01'::date + n AS d FROM generate_series(0,11) n
+			UNION ALL SELECT unnest(ARRAY['2028-02-28','2028-02-29','2028-03-01']::date[])) dates;
 		INSERT INTO entries (user_id, date, mood, tags) VALUES
-			($1, '2022-05-01', 3, ARRAY['Music']), ($1, '2023-05-01', 2, ARRAY['Rest']),
-			($1, '2025-01-01', 1, ARRAY['Other year']),
-			($2, '2024-01-01', 1, ARRAY['Another user']),
-			($2, '2024-01-02', 3, ARRAY['Hidden by default']);
+			($1, '2024-05-01', 1, ARRAY['Before launch']), ($1, '2025-05-01', 1, ARRAY['Before launch']),
+			($1, '2027-05-01', 2, ARRAY['Rest']),
+			($1, '2029-01-01', 1, ARRAY['Other year']),
+			($2, '2028-01-01', 1, ARRAY['Another user']),
+			($2, '2028-01-02', 3, ARRAY['Hidden by default']);
+		INSERT INTO entries (user_id, date, mood, tags)
+			SELECT $1, '2026-07-01'::date + n, 3, ARRAY['Music'] FROM generate_series(0, 14) n;
 		UPDATE users SET avatar_url = '/avatars/avatar1.jpg' WHERE id = $2;
 		UPDATE users SET deleted_at = now() WHERE id = $5;
 		INSERT INTO friendships (requester_id, addressee_id, status, updated_at) VALUES
-			($1, $2, 'accepted', '2023-12-31 20:00Z'), ($3, $1, 'accepted', '2024-01-01 00:00Z'),
-			($1, $5, 'accepted', '2024-01-01 00:00Z'), ($1, $6, 'accepted', '2024-01-01 00:00Z');
+			($1, $2, 'accepted', '2027-12-31 20:00Z'), ($3, $1, 'accepted', '2028-01-01 00:00Z'),
+			($1, $5, 'accepted', '2028-01-01 00:00Z'), ($1, $6, 'accepted', '2028-01-01 00:00Z');
 		INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($3, $1), ($1, $6);
 		INSERT INTO user_friend_visibility (user_id, friend_id, hide_by_default) VALUES ($2, $1, true);
 		INSERT INTO entry_friend_visibility (entry_id, friend_id, is_hidden)
-			SELECT id, $1, false FROM entries WHERE user_id = $2 AND date = '2024-01-01';
+			SELECT id, $1, false FROM entries WHERE user_id = $2 AND date = '2028-01-01';
 		INSERT INTO likes (entry_id, user_id, reaction, created_at)
-			SELECT e.id, who, '❤️', '2024-01-01 01:00Z'
+			SELECT e.id, who, '❤️', '2028-01-01 01:00Z'
 			FROM entries e CROSS JOIN unnest(ARRAY[$1,$2,$3,$4,$5,$6]::uuid[]) AS who
-			WHERE e.user_id = $1 AND e.date = '2024-01-02';
+			WHERE e.user_id = $1 AND e.date = '2028-01-02';
 		INSERT INTO likes (entry_id, user_id, reaction, created_at)
-			SELECT e.id, $1, '👏', '2024-12-31 18:59:59Z' FROM entries e WHERE e.user_id = $2;
+			SELECT e.id, $1, '👏', '2028-12-31 18:59:59Z' FROM entries e WHERE e.user_id = $2;
 		INSERT INTO likes (entry_id, user_id, reaction, created_at)
-			SELECT e.id, $1, '🔥', '2024-12-31 19:00Z' FROM entries e WHERE e.user_id = $2;
+			SELECT e.id, $1, '🔥', '2028-12-31 19:00Z' FROM entries e WHERE e.user_id = $2;
 		INSERT INTO comments (entry_id, user_id, text, created_at)
-			SELECT e.id, $2, 'support', '2024-01-02 12:00Z'
-			FROM entries e WHERE e.user_id = $1 AND e.date = '2024-01-02';
+			SELECT e.id, $2, 'support', '2028-01-02 12:00Z'
+			FROM entries e WHERE e.user_id = $1 AND e.date = '2028-01-02';
 	`, owner, friend, blocked, former, deleted, blockedByOwner)
 
 	const secret = "wrapped-test"
@@ -189,7 +192,7 @@ func TestWrappedIntegration(t *testing.T) {
 	}
 	router.GET("/stats/wrapped", middleware.Auth(secret), middleware.CSRF(), wrapped.Get)
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/stats/wrapped?year=2024", nil))
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/stats/wrapped?year=2028", nil))
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated: %d", w.Code)
 	}
@@ -200,7 +203,7 @@ func TestWrappedIntegration(t *testing.T) {
 		t.Helper()
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/stats/wrapped?"+query, nil)
-		req.Header.Set("X-Mock-Date", "2025-01-03")
+		req.Header.Set("X-Mock-Date", "2029-01-03")
 		req.Header.Set("X-Time-Zone", "Asia/Yekaterinburg")
 		for _, cookie := range cookies {
 			req.AddCookie(cookie)
@@ -216,19 +219,19 @@ func TestWrappedIntegration(t *testing.T) {
 		}
 		return got
 	}
-	got := get("year=2024", 5)
+	got := get("year=2028", 5)
 	if got.Mode != "full" || !got.GentleTone || got.Numbers.EntryCount != 15 || got.Numbers.WordCount != 30 ||
 		got.Numbers.PhotoCount != 2 || got.Numbers.AudioCount != 1 || got.Numbers.AudioSeconds != 72 ||
 		got.Archetype.TemplateKey != "wrapped.archetype.night_chronicler" ||
-		!slices.Equal(got.AvailableYears, []int{2024, 2023, 2022}) {
+		!slices.Equal(got.AvailableYears, []int{2028, 2027, 2026}) {
 		t.Fatalf("core: %+v", got)
 	}
 	if !got.PhotoMemories.Available || len(got.PhotoMemories.Items) != 1 ||
-		got.PhotoMemories.Items[0].Date != "2024-02-28" || got.PhotoMemories.Items[0].PhotoURL == nil ||
+		got.PhotoMemories.Items[0].Date != "2028-02-28" || got.PhotoMemories.Items[0].PhotoURL == nil ||
 		!strings.HasPrefix(*got.PhotoMemories.Items[0].PhotoURL, "https://media.test.invalid/") {
 		t.Fatalf("photo memories: %+v", got.PhotoMemories)
 	}
-	if got.IntroDay.Date != "2024-01-01" || got.IntroDay.PhotoURL == nil ||
+	if got.IntroDay.Date != "2028-01-01" || got.IntroDay.PhotoURL == nil ||
 		!strings.HasPrefix(*got.IntroDay.PhotoURL, "https://media.test.invalid/") ||
 		len(got.IntroDay.Tags) != 2 || got.Tags.Top[0].EntryCount != 15 {
 		t.Fatalf("intro or normalized counts: %+v %+v", got.IntroDay, got.Tags)
@@ -251,11 +254,15 @@ func TestWrappedIntegration(t *testing.T) {
 		t.Fatalf("social: %+v", s)
 	}
 	exec("DELETE FROM friendships WHERE requester_id = $1 AND addressee_id = $2", owner, friend)
-	got = get("year=2024&compare_year=2022", 5)
+	got = get("year=2028&compare_year=2026", 5)
 	if got.Social.Available || got.TimeMachine.Previous.TopTag != "Music" {
 		t.Fatalf("live privacy or selected comparison: %+v", got)
 	}
-	got = get("year=2023", 1)
+	got = get("year=2026", 5)
+	if got.Mode != "full" || got.TimeMachine.Available {
+		t.Fatalf("first recap must not compare with years before launch: %+v", got)
+	}
+	got = get("year=2027", 1)
 	if got.Mode != "insufficient_data" || got.EntriesUntilUnlock != 4 || got.IntroDay != nil {
 		t.Fatalf("insufficient data: %+v", got)
 	}

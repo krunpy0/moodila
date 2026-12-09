@@ -120,7 +120,7 @@ Gemini 4 Neon: Ниже — разбор категорий Spotify Wrapped 2024
 - Расширить [backend/internal/handlers/features.go](file:///F:/moodila/backend/internal/handlers/features.go) (`GET /app/features`):
   - Добавить структуру `WrappedFeature`: `{ enabled, promo_active, active_year }`.
   - Промо-окно баннера **1 декабря – 15 января**. Для Wrapped 2026 старт перенесён на **10 декабря в 06:00 по Москве**. Поддерживаются `WRAPPED_OVERRIDE` и `X-Mock-Date`.
-  - Вне промо-окна завершённые прошлые годы остаются доступны в архиве на странице [Stats.jsx](file:///F:/moodila/frontend/src/pages/Stats.jsx).
+  - Архив на странице [Stats.jsx](file:///F:/moodila/frontend/src/pages/Stats.jsx) открывается с первым Wrapped 2026. После промо завершённые итоги остаются доступны в архиве.
 - Точки входа на фронтенде:
   1. Яркая карточка-баннер вверху [Home.jsx](file:///F:/moodila/frontend/src/pages/Home.jsx) (в промо-окно, с возможностью свернуть).
   2. Секция «Итоги года» с селектором доступных лет в [Stats.jsx](file:///F:/moodila/frontend/src/pages/Stats.jsx).
@@ -156,7 +156,7 @@ Gemini 4 Neon: Ниже — разбор категорий Spotify Wrapped 2024
    - Покрытие unit-тестами `builder_test.go` на все граничные случаи (мало записей, кризисные теги, нулевые друзья, высоко-дисперсный год, ночные записи).
 4. **`backend/internal/handlers/wrapped.go`** + регистрация в [backend/cmd/api/main.go](file:///F:/moodila/backend/cmd/api/main.go):
    - `GET /stats/wrapped?year=2026` (в группе `authorized`, `readLimiter`, читает `X-Time-Zone`).
-   - Валидация `year` (`2020 <= year <= currentYear`, для текущего года — доступно только когда промо-окно открыто или при `WRAPPED_OVERRIDE`).
+   - Валидация `year` (`2026 <= year <= currentYear`, текущий год доступен с начала промо или при `WRAPPED_OVERRIDE`). Сравнение доступно с более ранними годами с записями начиная с 2026 года.
 
 ### Шаг 5. Frontend: Story Player + Wrapped Hub + Canvas Share Cards
 Без добавления тяжёлых библиотек (сохраняем лёгкий бандл из [frontend/package.json](file:///F:/moodila/frontend/package.json)):
