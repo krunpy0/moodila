@@ -31,10 +31,11 @@ test('slide plans follow available data', () => {
     mode: 'full',
     gentle_tone: true,
     streak: { days: 5 },
+    photo_memories: { available: true, items: [{ date: '2026-06-15', mood: 5, photo_url: '/p.jpg', tags: [] }] },
     social: { available: true },
     receipt: [{ month: 1 }],
   })
-  assert.deepEqual(slides.map(({ id }) => id), ['opener', 'numbers', 'streak', 'social', 'receipt', 'share'])
+  assert.deepEqual(slides.map(({ id }) => id), ['opener', 'numbers', 'streak', 'photoMemories', 'social', 'receipt', 'share'])
 })
 
 test('every export template drops diary tags in private mode', () => {

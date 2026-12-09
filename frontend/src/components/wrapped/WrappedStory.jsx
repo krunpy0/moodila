@@ -11,6 +11,7 @@ import IntroSlide from './slides/IntroSlide'
 import NumbersSlide from './slides/NumbersSlide'
 import OpenerSlide from './slides/OpenerSlide'
 import OpennessSlide from './slides/OpennessSlide'
+import PhotoMemoriesSlide from './slides/PhotoMemoriesSlide'
 import QuizSlide from './slides/QuizSlide'
 import ReceiptSlide from './slides/ReceiptSlide'
 import ShareSlide from './slides/ShareSlide'
@@ -27,6 +28,7 @@ const SLIDES = {
   streak: StreakSlide,
   quiz: QuizSlide,
   evolution: EvolutionSlide,
+  photoMemories: PhotoMemoriesSlide,
   tags: TagsSlide,
   archetype: ArchetypeSlide,
   openness: OpennessSlide,

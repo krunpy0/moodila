@@ -10,8 +10,9 @@ type WrappedResponse struct {
 	Numbers            WrappedNumbers     `json:"numbers"`
 	Streak             *WrappedStreak     `json:"streak,omitempty"`
 	Quiz               WrappedQuiz        `json:"quiz"`
-	Evolution          WrappedEvolution   `json:"evolution"`
-	Tags               *WrappedTags       `json:"tags,omitempty"`
+	Evolution          WrappedEvolution     `json:"evolution"`
+	PhotoMemories      WrappedPhotoMemories `json:"photo_memories"`
+	Tags               *WrappedTags         `json:"tags,omitempty"`
 	Archetype          *WrappedArchetype  `json:"archetype,omitempty"`
 	OpennessStatus     *WrappedTemplate   `json:"openness_status,omitempty"`
 	Social             WrappedSocial      `json:"social"`
@@ -68,6 +69,18 @@ type WrappedSeason struct {
 	WrappedTemplate
 }
 
+type WrappedPhotoMemories struct {
+	Available bool                 `json:"available"`
+	Items     []WrappedPhotoMemory `json:"items,omitempty"`
+}
+
+type WrappedPhotoMemory struct {
+	Date     string   `json:"date"`
+	Mood     int      `json:"mood"`
+	PhotoURL *string  `json:"photo_url"`
+	Tags     []string `json:"tags"`
+}
+
 type WrappedTags struct {
 	Top     []WrappedTag `json:"top"`
 	Booster *WrappedTag  `json:"booster,omitempty"`
@@ -100,6 +113,8 @@ type WrappedSocial struct {
 	Available         bool             `json:"available"`
 	TopSupporter      *WrappedFriend   `json:"top_supporter,omitempty"`
 	TopCommenter      *WrappedFriend   `json:"top_commenter,omitempty"`
+	SteadyAnchor      *WrappedFriend   `json:"steady_anchor,omitempty"`
+	TopRecipient      *WrappedFriend   `json:"top_recipient,omitempty"`
 	SignatureReaction *WrappedReaction `json:"signature_reaction,omitempty"`
 	Received          *WrappedSupport  `json:"received,omitempty"`
 	Given             *WrappedSupport  `json:"given,omitempty"`

@@ -11,40 +11,44 @@ import (
 
 const wrappedSocialSQL = `WITH ` + wrappedFriendsCTE + `,
 	own_entries AS (
-		SELECT e.id FROM entries e
+		SELECT e.id,
+			(e.mood <= 2 OR e.support_preference IN ('listen', 'reach_out')) AS is_tough
+		FROM entries e
 		JOIN users u ON u.id = e.user_id AND u.deleted_at IS NULL
 		WHERE e.user_id = $1 AND e.date >= $2::date AND e.date < $3::date
 	),
 	given AS (
-		SELECT i.kind, i.reaction, COUNT(*)::int AS count
+		SELECT f.id AS user_id, i.kind, i.reaction, COUNT(*)::int AS count
 		FROM (
-			SELECT entry_id, 'reaction' AS kind, reaction FROM likes WHERE user_id = $1 AND created_at >= $4 AND created_at < $5
+			SELECT entry_id, 'given_reaction' AS kind, reaction FROM likes WHERE user_id = $1 AND created_at >= $4 AND created_at < $5
 			UNION ALL
-			SELECT entry_id, 'comment', '' FROM comments WHERE user_id = $1 AND created_at >= $4 AND created_at < $5
+			SELECT entry_id, 'given_comment', '' FROM comments WHERE user_id = $1 AND created_at >= $4 AND created_at < $5
 		) i
 		JOIN entries e ON e.id = i.entry_id AND NOT e.is_hidden
 		JOIN friends f ON f.id = e.user_id
 		LEFT JOIN entry_friend_visibility ev ON ev.entry_id = e.id AND ev.friend_id = $1
 		LEFT JOIN user_friend_visibility uv ON uv.user_id = e.user_id AND uv.friend_id = $1
 		WHERE NOT COALESCE(ev.is_hidden, uv.hide_by_default, false)
-		GROUP BY 1, 2
+		GROUP BY 1, 2, 3
 	),
 	received AS (
-		SELECT i.user_id, i.kind, i.reaction, COUNT(*)::int AS count
+		SELECT i.user_id, i.kind, i.reaction, i.is_tough, COUNT(*)::int AS count
 		FROM (
-			SELECT l.user_id, 'reaction' AS kind, l.reaction FROM own_entries e JOIN likes l ON l.entry_id = e.id
+			SELECT l.user_id, 'reaction' AS kind, l.reaction, e.is_tough FROM own_entries e JOIN likes l ON l.entry_id = e.id
 			WHERE l.created_at >= $4 AND l.created_at < $5
 			UNION ALL
-			SELECT c.user_id, 'comment', '' FROM own_entries e JOIN comments c ON c.entry_id = e.id
+			SELECT c.user_id, 'comment', '', e.is_tough FROM own_entries e JOIN comments c ON c.entry_id = e.id
 			WHERE c.created_at >= $4 AND c.created_at < $5
 		) i
 		JOIN friends f ON f.id = i.user_id
-		GROUP BY 1, 2, 3
+		GROUP BY 1, 2, 3, 4
 	)
-	SELECT f.id::text, f.username, f.display_name, f.avatar_url, r.kind, r.reaction, r.count
+	SELECT f.id::text, f.username, f.display_name, f.avatar_url,
+		CASE WHEN r.is_tough THEN 'tough_' || r.kind ELSE r.kind END, r.reaction, r.count
 	FROM received r JOIN friends f ON f.id = r.user_id
 	UNION ALL
-	SELECT '', '', '', NULL, g.kind, g.reaction, g.count FROM given g
+	SELECT f.id::text, f.username, f.display_name, f.avatar_url, g.kind, g.reaction, g.count
+	FROM given g JOIN friends f ON f.id = g.user_id
 	UNION ALL
 	SELECT '', '', '', NULL, 'new_friends', '', COUNT(*)::int FROM friends
 	WHERE accepted_at >= $4 AND accepted_at < $5
@@ -56,6 +60,17 @@ func scanWrappedSocial(rows pgx.Rows) (models.WrappedSocial, error) {
 	received, given := &models.WrappedSupport{}, &models.WrappedSupport{}
 	receivedReactions, givenReactions := map[string]int{}, map[string]int{}
 	friends := map[string]*models.WrappedFriend{}
+	toughFriends := map[string]*models.WrappedFriend{}
+	givenFriends := map[string]*models.WrappedFriend{}
+	getFriend := func(pool map[string]*models.WrappedFriend, base models.WrappedFriend) *models.WrappedFriend {
+		peer := pool[base.ID]
+		if peer == nil {
+			copyFriend := base
+			peer = &copyFriend
+			pool[base.ID] = peer
+		}
+		return peer
+	}
 	for rows.Next() {
 		var friend models.WrappedFriend
 		var kind, reaction string
@@ -63,29 +78,32 @@ func scanWrappedSocial(rows pgx.Rows) (models.WrappedSocial, error) {
 		if err := rows.Scan(&friend.ID, &friend.Username, &friend.DisplayName, &friend.AvatarURL, &kind, &reaction, &count); err != nil {
 			return social, err
 		}
-		switch {
-		case kind == "new_friends":
+		switch kind {
+		case "new_friends":
 			social.NewFriends = count
-		case friend.ID == "":
-			if kind == "comment" {
-				given.Comments += count
-			} else {
-				givenReactions[reaction] += count
-				given.Reactions += count
+		case "given_comment":
+			given.Comments += count
+			if friend.ID != "" {
+				getFriend(givenFriends, friend).Comments += count
 			}
-		default:
-			peer := friends[friend.ID]
-			if peer == nil {
-				peer = &friend
-				friends[friend.ID] = peer
+		case "given_reaction":
+			givenReactions[reaction] += count
+			given.Reactions += count
+			if friend.ID != "" {
+				getFriend(givenFriends, friend).Reactions += count
 			}
-			if kind == "comment" {
-				peer.Comments += count
-				received.Comments += count
-			} else {
-				peer.Reactions += count
-				receivedReactions[reaction] += count
-				received.Reactions += count
+		case "comment", "tough_comment":
+			getFriend(friends, friend).Comments += count
+			received.Comments += count
+			if kind == "tough_comment" {
+				getFriend(toughFriends, friend).Comments += count
+			}
+		case "reaction", "tough_reaction":
+			getFriend(friends, friend).Reactions += count
+			receivedReactions[reaction] += count
+			received.Reactions += count
+			if kind == "tough_reaction" {
+				getFriend(toughFriends, friend).Reactions += count
 			}
 		}
 	}
@@ -113,7 +131,30 @@ func scanWrappedSocial(rows pgx.Rows) (models.WrappedSocial, error) {
 			social.TopCommenter = friend
 		}
 	}
+	social.SteadyAnchor = pickTopCombinedFriend(toughFriends)
+	social.TopRecipient = pickTopCombinedFriend(givenFriends)
 	return social, nil
+}
+
+func pickTopCombinedFriend(friends map[string]*models.WrappedFriend) *models.WrappedFriend {
+	var best *models.WrappedFriend
+	for _, friend := range friends {
+		total := friend.Reactions + friend.Comments
+		if total == 0 {
+			continue
+		}
+		if best == nil {
+			best = friend
+			continue
+		}
+		bestTotal := best.Reactions + best.Comments
+		if total > bestTotal ||
+			(total == bestTotal && friend.Comments > best.Comments) ||
+			(total == bestTotal && friend.Comments == best.Comments && friend.ID < best.ID) {
+			best = friend
+		}
+	}
+	return best
 }
 
 func wrappedReactionBreakdown(counts map[string]int) []models.WrappedReaction {

@@ -74,6 +74,11 @@ export const wrappedEn = {
       season: { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' },
       curve: 'Mood curve by season',
     },
+    photoMemories: {
+      overline: 'Bright frames of the year',
+      title: 'Moments kept in frame',
+      subtitle: '{shown} of {totalText} this year',
+    },
     tags: {
       overline: 'Your top tags',
       title: 'The words your year spoke',
@@ -102,6 +107,8 @@ export const wrappedEn = {
       overline: 'Circle of support',
       supporter: 'Top ray of light',
       commenter: 'Top conversationalist',
+      anchor: 'There on tough days',
+      recipient: 'Who you cheered on',
       strength: 'Warmth index',
       flip: 'Tap to flip',
       flipBack: 'Tap to flip back',
@@ -171,6 +178,7 @@ export const wrappedEn = {
         streak: 'Streak',
         quiz: 'Quiz',
         evolution: 'Chapters',
+        photoMemories: 'Bright frames',
         tags: 'Tags',
         archetype: 'Archetype',
         openness: 'Openness',

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -43,14 +44,20 @@ func (r Entries) GetWrapped(ctx context.Context, userID string, year, maxYear, c
 	}
 	n := &data.Numbers
 	i := &data.Intro
+	var photoMemoriesJSON string
 	err = r.Pool.QueryRow(ctx, wrappedCoreSQL, userID, from, to, loc.String(), wrapped.DifficultTags()).Scan(
 		&n.EntryCount, &n.AvgMood, &data.MoodDeviation, &n.WordCount, &n.PhotoCount, &n.AudioCount, &n.AudioSeconds,
 		&data.MoodCounts, &data.PreferenceCounts, &data.HiddenEntries, &data.VisibleEntries, &data.CustomEntries,
 		&data.MorningEntries, &data.NightEntries, &data.DifficultDays, &data.FriendCount,
-		&i.Date, &i.Mood, &i.Tags, &i.Excerpt, &i.PhotoURL,
+		&i.Date, &i.Mood, &i.Tags, &i.Excerpt, &i.PhotoURL, &photoMemoriesJSON,
 	)
 	if err != nil || n.EntryCount < wrapped.MiniMinimum {
 		return data, err
+	}
+	if photoMemoriesJSON != "" {
+		if err := json.Unmarshal([]byte(photoMemoriesJSON), &data.PhotoMemories); err != nil {
+			return data, err
+		}
 	}
 
 	rows, err = r.Pool.Query(ctx, wrappedCalendarSQL, userID, from, to)
@@ -148,11 +155,48 @@ const wrappedCoreSQL = `WITH ` + wrappedFriendsCTE + `,
 				SELECT 1 FROM unnest(e.tags) AS tag WHERE LOWER(BTRIM(tag)) = ANY($5::text[])
 			))::int AS difficult
 		FROM year_entries e
+	),
+	bright_photos AS (
+		SELECT
+			e.date, e.mood, e.tags, e.photo_url,
+			CASE WHEN e.date = (SELECT MIN(date) FROM year_entries) THEN 1 ELSE 0 END AS is_intro,
+			ROW_NUMBER() OVER (
+				PARTITION BY (EXTRACT(MONTH FROM e.date)::int % 12) / 3
+				ORDER BY CASE WHEN e.date = (SELECT MIN(date) FROM year_entries) THEN 1 ELSE 0 END, e.mood DESC, e.date ASC
+			) AS season_rank,
+			ROW_NUMBER() OVER (
+				PARTITION BY EXTRACT(MONTH FROM e.date)::int
+				ORDER BY CASE WHEN e.date = (SELECT MIN(date) FROM year_entries) THEN 1 ELSE 0 END, e.mood DESC, e.date ASC
+			) AS month_rank
+		FROM year_entries e
+		WHERE NULLIF(BTRIM(e.photo_url), '') IS NOT NULL
+		  AND e.mood >= 4
+		  AND NOT EXISTS (
+			SELECT 1 FROM unnest(e.tags) AS tag WHERE LOWER(BTRIM(tag)) = ANY($5::text[])
+		  )
+	),
+	selected_photos AS (
+		SELECT date, mood, tags, photo_url
+		FROM bright_photos
+		ORDER BY season_rank ASC, month_rank ASC, is_intro ASC, mood DESC, date ASC
+		LIMIT 4
 	)
 	SELECT totals.*, (SELECT COUNT(*)::int FROM friends),
 		COALESCE(TO_CHAR(intro.date, 'YYYY-MM-DD'), ''), COALESCE(intro.mood, 0),
 		COALESCE(intro.tags, '{}'::text[]),
-		COALESCE(LEFT(BTRIM(intro.text), 160), ''), intro.photo_url
+		COALESCE(LEFT(BTRIM(intro.text), 160), ''), intro.photo_url,
+		COALESCE((
+			SELECT json_agg(
+				json_build_object(
+					'date', TO_CHAR(p.date, 'YYYY-MM-DD'),
+					'mood', p.mood,
+					'photo_url', p.photo_url,
+					'tags', COALESCE(p.tags, '{}'::text[])
+				)
+				ORDER BY p.date ASC
+			)::text
+			FROM selected_photos p
+		), '[]')
 	FROM totals
 	LEFT JOIN LATERAL (SELECT date, mood, tags, text, photo_url FROM year_entries ORDER BY date LIMIT 1) intro ON true
 `

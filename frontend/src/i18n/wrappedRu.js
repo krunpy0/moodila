@@ -74,6 +74,11 @@ export const wrappedRu = {
       season: { winter: 'Зима', spring: 'Весна', summer: 'Лето', autumn: 'Осень' },
       curve: 'Кривая настроения по сезонам',
     },
+    photoMemories: {
+      overline: 'Светлые кадры года',
+      title: 'Моменты, которые остались в кадре',
+      subtitle: '{shown} из {totalText} за год',
+    },
     tags: {
       overline: 'Твои главные теги',
       title: 'Слова, которыми звучал год',
@@ -102,6 +107,8 @@ export const wrappedRu = {
       overline: 'Круг поддержки',
       supporter: 'Главный лучик',
       commenter: 'Главный собеседник',
+      anchor: 'Рядом в непростые дни',
+      recipient: 'Кому ты дарил тепло',
       strength: 'Индекс тепла',
       flip: 'Нажми, чтобы перевернуть',
       flipBack: 'Нажми, чтобы вернуться',
@@ -171,6 +178,7 @@ export const wrappedRu = {
         streak: 'Серия',
         quiz: 'Угадайка',
         evolution: 'Главы',
+        photoMemories: 'Светлые кадры',
         tags: 'Теги',
         archetype: 'Архетип',
         openness: 'Открытость',

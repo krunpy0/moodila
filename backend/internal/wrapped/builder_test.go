@@ -82,3 +82,54 @@ func TestWrappedArchetype(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWrappedPhotoMemories(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	base := Data{
+		Year:    2024,
+		Numbers: models.WrappedNumbers{EntryCount: 15, AvgMood: 4},
+		Intro:   models.WrappedIntro{Date: "2024-01-01"},
+	}
+
+	// Single photo matching intro_day is omitted to avoid duplicating the Intro slide.
+	onlyIntro := base
+	onlyIntro.PhotoMemories = []models.WrappedPhotoMemory{
+		{Date: "2024-01-01", Mood: 5, PhotoURL: strPtr("u/p1.jpg"), Tags: []string{"Calm"}},
+	}
+	if got := Build(onlyIntro).PhotoMemories; got.Available || len(got.Items) != 0 {
+		t.Fatalf("expected intro-only photo to be omitted: %+v", got)
+	}
+
+	// Single photo on a different day is kept.
+	singleOther := base
+	singleOther.PhotoMemories = []models.WrappedPhotoMemory{
+		{Date: "2024-06-15", Mood: 4, PhotoURL: strPtr("u/p2.jpg"), Tags: []string{" Sun ", "sun"}},
+	}
+	got := Build(singleOther).PhotoMemories
+	if !got.Available || len(got.Items) != 1 || len(got.Items[0].Tags) != 1 || got.Items[0].Tags[0] != "Sun" {
+		t.Fatalf("single non-intro photo: %+v", got)
+	}
+
+	// Difficult/blocked tags, low mood, and blank URLs are filtered; remaining items are sorted chronologically.
+	mixed := base
+	mixed.PhotoMemories = []models.WrappedPhotoMemory{
+		{Date: "2024-10-05", Mood: 5, PhotoURL: strPtr("u/autumn.jpg"), Tags: []string{"Walk"}},
+		{Date: "2024-03-10", Mood: 5, PhotoURL: strPtr("u/difficult.jpg"), Tags: []string{"Anxious"}},
+		{Date: "2024-04-12", Mood: 3, PhotoURL: strPtr("u/low.jpg"), Tags: []string{"Calm"}},
+		{Date: "2024-05-01", Mood: 5, PhotoURL: strPtr("   "), Tags: []string{"Calm"}},
+		{Date: "2024-01-01", Mood: 4, PhotoURL: strPtr("u/winter.jpg"), Tags: []string{"Calm"}},
+		{Date: "2024-07-20", Mood: 5, PhotoURL: strPtr("u/summer.jpg"), Tags: []string{"Music"}},
+	}
+	got = Build(mixed).PhotoMemories
+	if !got.Available || len(got.Items) != 3 ||
+		got.Items[0].Date != "2024-01-01" || got.Items[1].Date != "2024-07-20" || got.Items[2].Date != "2024-10-05" {
+		t.Fatalf("filtered and sorted photo memories: %+v", got)
+	}
+
+	// Mini mode omits photo memories.
+	mini := mixed
+	mini.Numbers.EntryCount = 10
+	if got := Build(mini).PhotoMemories; got.Available {
+		t.Fatalf("mini mode should not include photo memories: %+v", got)
+	}
+}

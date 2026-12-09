@@ -117,11 +117,16 @@ func TestWrappedIntegration(t *testing.T) {
 	owner, friend, blocked, former, deleted, blockedByOwner := newUser("owner"), newUser("friend"), newUser("blocked"), newUser("former"), newUser("deleted"), newUser("blocked_by_owner")
 	defer pool.Exec(context.Background(), "DELETE FROM users WHERE id = ANY($1::uuid[])", []string{owner, friend, blocked, former, deleted, blockedByOwner})
 	exec(`
-		INSERT INTO entries (user_id, date, mood, tags, text, created_at, is_hidden, photo_url, audio_url, audio_duration)
-		SELECT $1, d, 4, ARRAY['Calm','calm','Suicidal'], E'  two\twords  ', '2024-03-01 18:30Z', d = '2024-01-01',
-			CASE WHEN d = '2024-01-01' THEN $1::uuid::text || '/photo.jpg' END,
+		INSERT INTO entries (user_id, date, mood, tags, text, created_at, is_hidden, photo_url, audio_url, audio_duration, support_preference)
+		SELECT $1, d,
+			CASE WHEN d = '2024-01-02' THEN 2 ELSE 4 END,
+			CASE WHEN d = '2024-02-28' THEN ARRAY['Calm','calm'] ELSE ARRAY['Calm','calm','Suicidal'] END,
+			E'  two\twords  ', '2024-03-01 18:30Z', d = '2024-01-01',
+			CASE WHEN d = '2024-01-01' THEN $1::uuid::text || '/photo.jpg'
+			     WHEN d = '2024-02-28' THEN $1::uuid::text || '/bright.jpg' END,
 			CASE WHEN d = '2024-01-01' THEN $1::uuid::text || '/voice.ogg' END,
-			CASE WHEN d = '2024-01-01' THEN 72 END
+			CASE WHEN d = '2024-01-01' THEN 72 END,
+			CASE WHEN d = '2024-01-02' THEN 'listen' ELSE '' END
 		FROM (SELECT '2024-01-01'::date + n AS d FROM generate_series(0,11) n
 			UNION ALL SELECT unnest(ARRAY['2024-02-28','2024-02-29','2024-03-01']::date[])) dates;
 		INSERT INTO entries (user_id, date, mood, tags) VALUES
@@ -194,10 +199,15 @@ func TestWrappedIntegration(t *testing.T) {
 	}
 	got := get("year=2024", 5)
 	if got.Mode != "full" || !got.GentleTone || got.Numbers.EntryCount != 15 || got.Numbers.WordCount != 30 ||
-		got.Numbers.PhotoCount != 1 || got.Numbers.AudioCount != 1 || got.Numbers.AudioSeconds != 72 ||
+		got.Numbers.PhotoCount != 2 || got.Numbers.AudioCount != 1 || got.Numbers.AudioSeconds != 72 ||
 		got.Archetype.TemplateKey != "wrapped.archetype.night_chronicler" ||
 		!slices.Equal(got.AvailableYears, []int{2024, 2023, 2022}) {
 		t.Fatalf("core: %+v", got)
+	}
+	if !got.PhotoMemories.Available || len(got.PhotoMemories.Items) != 1 ||
+		got.PhotoMemories.Items[0].Date != "2024-02-28" || got.PhotoMemories.Items[0].PhotoURL == nil ||
+		!strings.HasPrefix(*got.PhotoMemories.Items[0].PhotoURL, "https://media.test.invalid/") {
+		t.Fatalf("photo memories: %+v", got.PhotoMemories)
 	}
 	if got.IntroDay.Date != "2024-01-01" || got.IntroDay.PhotoURL == nil ||
 		!strings.HasPrefix(*got.IntroDay.PhotoURL, "https://media.test.invalid/") ||
@@ -208,13 +218,17 @@ func TestWrappedIntegration(t *testing.T) {
 		got.Receipt[3].AvgMood != nil || got.Streak.Days != 12 || got.Streak.ActiveMonth.Month != 1 {
 		t.Fatalf("calendar: %+v %+v", got.Streak, got.Receipt)
 	}
-	if !got.TimeMachine.Available || got.TimeMachine.Previous.TopTag != "Rest" || got.TimeMachine.AvgMoodDelta != 2 {
+	if !got.TimeMachine.Available || got.TimeMachine.Previous.TopTag != "Rest" || got.TimeMachine.AvgMoodDelta != 1.9 {
 		t.Fatalf("comparison: %+v", got.TimeMachine)
 	}
 	s := got.Social
 	if !s.Available || s.TopSupporter.ID != friend || s.TopCommenter.ID != friend || s.TopSupporter.AvatarURL == nil ||
 		*s.TopSupporter.AvatarURL != "/avatars/avatar1.jpg" || s.Received.Reactions != 1 || s.Received.Comments != 1 ||
-		s.Given.Reactions != 1 || s.SignatureReaction.Reaction != "👏" || s.NewFriends != 1 {
+		s.Given.Reactions != 1 || s.SignatureReaction.Reaction != "👏" || s.NewFriends != 1 ||
+		s.SteadyAnchor == nil || s.SteadyAnchor.ID != friend || s.SteadyAnchor.Reactions != 1 || s.SteadyAnchor.Comments != 1 ||
+		s.SteadyAnchor.AvatarURL == nil || *s.SteadyAnchor.AvatarURL != "/avatars/avatar1.jpg" ||
+		s.TopRecipient == nil || s.TopRecipient.ID != friend || s.TopRecipient.Reactions != 1 ||
+		s.TopRecipient.AvatarURL == nil || *s.TopRecipient.AvatarURL != "/avatars/avatar1.jpg" {
 		t.Fatalf("social: %+v", s)
 	}
 	exec("DELETE FROM friendships WHERE requester_id = $1 AND addressee_id = $2", owner, friend)

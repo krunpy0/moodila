@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"moodshare/internal/models"
 	"moodshare/internal/repository"
 	"moodshare/internal/storage"
 	"moodshare/internal/wrapped"
@@ -119,10 +120,23 @@ func (h Wrapped) Get(c *gin.Context) {
 	if response.IntroDay != nil {
 		response.IntroDay.PhotoURL = h.Storage.ResolveAccessURL(response.IntroDay.PhotoURL, userID)
 	}
-	if friend := response.Social.TopSupporter; friend != nil {
-		friend.AvatarURL = h.Storage.ResolveAvatarURL(friend.AvatarURL, friend.ID)
+	for i := range response.PhotoMemories.Items {
+		response.PhotoMemories.Items[i].PhotoURL = h.Storage.ResolveAccessURL(response.PhotoMemories.Items[i].PhotoURL, userID)
 	}
-	if friend := response.Social.TopCommenter; friend != nil && friend != response.Social.TopSupporter {
+	resolvedFriends := make(map[*models.WrappedFriend]struct{}, 4)
+	for _, friend := range []*models.WrappedFriend{
+		response.Social.TopSupporter,
+		response.Social.TopCommenter,
+		response.Social.SteadyAnchor,
+		response.Social.TopRecipient,
+	} {
+		if friend == nil {
+			continue
+		}
+		if _, seen := resolvedFriends[friend]; seen {
+			continue
+		}
+		resolvedFriends[friend] = struct{}{}
 		friend.AvatarURL = h.Storage.ResolveAvatarURL(friend.AvatarURL, friend.ID)
 	}
 	c.JSON(http.StatusOK, response)

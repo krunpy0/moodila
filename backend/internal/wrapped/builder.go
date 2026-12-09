@@ -51,6 +51,7 @@ type Data struct {
 	Months           []models.WrappedMonth
 	Weekdays         []models.WrappedDay
 	Tags             []TagAggregate
+	PhotoMemories    []models.WrappedPhotoMemory
 	Social           models.WrappedSocial
 }
 
@@ -139,6 +140,7 @@ func Build(data Data) models.WrappedResponse {
 	response.Receipt = months
 	response.Quiz = quiz(data.Year, nonDifficult, data.Months)
 	response.Evolution = evolution(months, currentTags)
+	response.PhotoMemories = photoMemories(data.PhotoMemories, data.Intro.Date)
 	response.OpennessStatus = openness(data)
 	response.Social = data.Social
 	if data.Previous != nil {
@@ -375,4 +377,52 @@ func evolution(months []models.WrappedMonth, tags []TagAggregate) models.Wrapped
 		})
 	}
 	return models.WrappedEvolution{Available: len(seasons) > 0, Seasons: seasons}
+}
+
+func photoMemories(candidates []models.WrappedPhotoMemory, introDate string) models.WrappedPhotoMemories {
+	items := make([]models.WrappedPhotoMemory, 0, min(4, len(candidates)))
+	for _, item := range candidates {
+		if item.PhotoURL == nil || strings.TrimSpace(*item.PhotoURL) == "" || item.Mood < 4 {
+			continue
+		}
+		hasDifficult := false
+		cleanTags := make([]string, 0, len(item.Tags))
+		seenTags := make(map[string]struct{}, len(item.Tags))
+		for _, raw := range item.Tags {
+			trimmed := strings.TrimSpace(raw)
+			if trimmed == "" {
+				continue
+			}
+			if difficultTag(trimmed) {
+				hasDifficult = true
+				break
+			}
+			key := strings.ToLower(trimmed)
+			if _, ok := seenTags[key]; ok {
+				continue
+			}
+			seenTags[key] = struct{}{}
+			cleanTags = append(cleanTags, trimmed)
+		}
+		if hasDifficult {
+			continue
+		}
+		photo := *item.PhotoURL
+		items = append(items, models.WrappedPhotoMemory{
+			Date:     item.Date,
+			Mood:     item.Mood,
+			PhotoURL: &photo,
+			Tags:     cleanTags,
+		})
+		if len(items) == 4 {
+			break
+		}
+	}
+	if len(items) == 0 || (len(items) == 1 && introDate != "" && items[0].Date == introDate) {
+		return models.WrappedPhotoMemories{}
+	}
+	slices.SortFunc(items, func(a, b models.WrappedPhotoMemory) int {
+		return cmp.Compare(a.Date, b.Date)
+	})
+	return models.WrappedPhotoMemories{Available: true, Items: items}
 }

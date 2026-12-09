@@ -12,10 +12,13 @@ export default function WrappedHub({ data, slides, onOpen, onBack, onClose, onYe
     streak: unit('days', data.streak?.days ?? 0),
     quiz: ui('hub.quizPending'),
     evolution: ui('hub.seasonsCount', { count: data.evolution?.seasons?.length ?? 0 }),
+    photoMemories: unit('photos', data.photo_memories?.items?.length ?? 0),
     tags: data.tags?.top?.slice(0, 2).map(({ tag: name }) => tag(name)).join(' · '),
     archetype,
     openness: resolveTemplate(data.openness_status, t, language),
     social: data.social?.top_supporter?.display_name || data.social?.top_supporter?.username
+      || data.social?.top_commenter?.display_name || data.social?.top_commenter?.username
+      || data.social?.top_recipient?.display_name || data.social?.top_recipient?.username
       || unit('reactions', (data.social?.received?.reactions ?? 0) + (data.social?.given?.reactions ?? 0)),
     book: resolveTemplate(data.book, t, language),
     receipt: ui('hub.twelveMonths'),
