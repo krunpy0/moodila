@@ -169,7 +169,8 @@ func main() {
 	}
 
 	router.GET("/health", healthLimiter, handlers.Health{Pool: pool}.Get)
-	appFeatures := handlers.AppFeatures{}
+	allowWrappedMockDate := cfg.AppEnv == "development"
+	appFeatures := handlers.AppFeatures{AllowWrappedMockDate: allowWrappedMockDate}
 	router.GET("/app/features", readLimiter, appFeatures.Get)
 	router.GET("/features", readLimiter, appFeatures.Get)
 	auth := handlers.Auth{
@@ -241,6 +242,8 @@ func main() {
 	authorized.GET("/entries/summary", readLimiter, entries.Summary)
 	authorized.GET("/stats", readLimiter, statsHandler.Get)
 	authorized.GET("/stats/tag", readLimiter, statsHandler.Tag)
+	wrappedHandler := handlers.Wrapped{Entries: statsHandler.Entries, Storage: storageS3, AllowMockDate: allowWrappedMockDate}
+	authorized.GET("/stats/wrapped", readLimiter, wrappedHandler.Get)
 	authorized.GET("/users/search", readLimiter, friends.Search)
 	authorized.GET("/users/me", readLimiter, users.Me)
 	authorized.GET("/users/me/export", readLimiter, users.ExportData)

@@ -1,4 +1,7 @@
+import { wrappedEn } from './wrappedEn.js'
+
 export const en = {
+  wrapped: wrappedEn,
   support: {
     "title": "How can you support me?",
     "optional": "Optional. Just for this entry.",

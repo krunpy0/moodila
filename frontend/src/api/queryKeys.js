@@ -25,6 +25,7 @@ export const queryKeys = {
   tagStats: (tag, from, to) => ['stats', 'tag', { tag, from, to }],
   friendVisibilityDefaults: ['friends', 'visibilityDefaults'],
   features: ['app', 'features'],
+  wrapped: (userId, year, compareYear) => ['wrapped', userId, year, compareYear ?? 'auto'],
   blockedUsers: ['users', 'blocked'],
   adminReports: (status) => ['admin', 'reports', status || 'all'],
 }

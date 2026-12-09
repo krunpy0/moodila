@@ -1,4 +1,7 @@
+import { wrappedRu } from './wrappedRu.js'
+
 export const ru = {
+  wrapped: wrappedRu,
   support: {
     "title": "Как меня поддержать?",
     "optional": "Необязательно. Только для этой записи.",

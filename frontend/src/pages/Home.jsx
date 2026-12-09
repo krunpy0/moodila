@@ -11,6 +11,7 @@ import {
   useSaveEntryMutation,
 } from "../api/queries";
 import AppLayout from "../components/AppLayout";
+import { WrappedPromo } from "../components/wrapped/WrappedDiscovery";
 import HeaderBell from "../components/HeaderBell";
 import { HomeSkeleton } from "../components/skeleton/PageSkeletons";
 import MoodIcon from "../components/MoodIcon";
@@ -214,6 +215,7 @@ export default function Home() {
                       {t("home.howIsItGoing")}
                     </h2>
                   </div>
+                  <WrappedPromo />
                   {/* Quick Mood Log Card */}
                   <div
                     aria-label={t("home.quickMoodLog")}

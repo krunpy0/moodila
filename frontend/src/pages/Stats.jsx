@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useRef, useId } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useStatsQuery, useTagStatsQuery } from "../api/queries";
 import AppLayout from "../components/AppLayout";
+import { WrappedArchive } from "../components/wrapped/WrappedDiscovery";
 import ErrorNotice from "../components/ErrorNotice";
 import MoodIcon from "../components/MoodIcon";
 import { getMoodInfo, getLocalizedTag, getLocalizedInsightText } from "../utils/moods";
@@ -114,6 +115,8 @@ export default function Stats() {
             })}
           </div>
         </header>
+
+        <WrappedArchive className={`mb-md lg:mb-lg ${CARD_SURFACE}`} />
 
         {isLoading ? (
           <StatsSkeleton />

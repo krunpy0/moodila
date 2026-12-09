@@ -79,6 +79,7 @@ const AddEntry = lazy(() => import("./pages/AddEntry"));
 const EntrySearch = lazy(() => import("./pages/EntrySearch"));
 const Calendar = lazy(() => import("./pages/Calendar"));
 const Stats = lazy(() => import("./pages/Stats"));
+const Wrapped = lazy(() => import("./pages/Wrapped"));
 const Friends = lazy(() => import("./pages/Friends"));
 const Invite = lazy(() => import("./pages/Invite"));
 const Feed = lazy(() => import("./pages/Feed"));
@@ -147,6 +148,10 @@ export default function App() {
               }
             />
             <Route
+              path="/wrapped/:year"
+              element={<RequireAuth immersive><Wrapped /></RequireAuth>}
+            />
+            <Route
               path="/friends"
               element={
                 <RequireAuth>
@@ -194,7 +199,7 @@ export default function App() {
   );
 }
 
-function RequireAuth({ children }) {
+function RequireAuth({ children, immersive = false }) {
   const { isLoading, error, refetch, isFetching } = useSessionQuery(true);
   if (error?.status === 401) return <Navigate to="/login" replace />;
   if (error) {
@@ -209,8 +214,8 @@ function RequireAuth({ children }) {
   }
   return (
     <>
-      <PWAInstallPrompt />
-      <AnnouncementQueue />
+      {!immersive && <PWAInstallPrompt />}
+      {!immersive && <AnnouncementQueue />}
       {children}
     </>
   );

@@ -11,7 +11,9 @@ import (
 )
 
 // AppFeatures provides global feature flags and seasonal capabilities.
-type AppFeatures struct{}
+type AppFeatures struct {
+	AllowWrappedMockDate bool
+}
 
 // SeasonalThemeStatus describes the availability of a specific seasonal theme.
 type SeasonalThemeStatus struct {
@@ -25,6 +27,7 @@ type FeaturesResponse struct {
 	SeasonalThemes       []SeasonalThemeStatus `json:"seasonal_themes"`
 	HalloweenEnabled     bool                  `json:"halloween_enabled"` // Backward compatibility
 	ServerTime           time.Time             `json:"server_time"`
+	Wrapped              WrappedFeature        `json:"wrapped"`
 }
 
 // SeasonalThemeWindow defines a calendar window for a seasonal theme.
@@ -140,11 +143,17 @@ func ParseRequestTime(c *gin.Context) time.Time {
 func (h AppFeatures) Get(c *gin.Context) {
 	now := ParseRequestTime(c)
 	active := GetActiveSeasonalThemeIDs(now)
+	loc, err := wrappedLocation(c)
+	if err != nil {
+		loc = time.UTC
+	}
 
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, FeaturesResponse{
 		ActiveSeasonalThemes: active,
 		SeasonalThemes:       GetAllSeasonalThemeStatuses(now),
 		HalloweenEnabled:     slices.Contains(active, "halloween"),
 		ServerTime:           now.UTC(),
+		Wrapped:              wrappedFeature(wrappedRequestTime(c, loc, h.AllowWrappedMockDate)),
 	})
 }

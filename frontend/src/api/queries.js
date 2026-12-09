@@ -24,6 +24,7 @@ import {
   updateAdminAnnouncement,
 } from './announcements'
 import { getAppFeatures } from './features'
+import { getWrapped } from './wrapped'
 
 export { queryKeys }
 
@@ -42,6 +43,19 @@ export const useAppFeaturesQuery = () =>
     staleTime: STALE_TIMES.STATIC,
     retry: 1,
   })
+
+export function useWrappedQuery(year, compareYear, enabled = true) {
+  const { data: session } = useSessionQuery(true)
+  const userId = session?.user_id
+  return useQuery({
+    queryKey: queryKeys.wrapped(userId, year, compareYear),
+    queryFn: ({ signal }) => getWrapped(year, compareYear, signal),
+    enabled: enabled && Boolean(userId),
+    gcTime: 0,
+    retry: false,
+    meta: { suppressToast: true, ignore404: true },
+  })
+}
 
 export const useSessionQuery = (enabled) =>
   useQuery({
