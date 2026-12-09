@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAppFeaturesQuery, useWrappedQuery } from '../../api/queries'
 import { haptics } from '../../utils/haptics'
 import { useWrappedText } from './slides/shared'
+import WrappedContours from './WrappedContours'
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
@@ -37,9 +38,7 @@ function Promo({ year }) {
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary-container/70 via-surface-container-lowest to-tertiary-container/45 p-md shadow-card sm:p-lg lg:rounded-xxl">
-      <svg aria-hidden="true" viewBox="0 0 240 180" className="pointer-events-none absolute -bottom-10 -right-10 w-64 fill-none stroke-primary/20">
-        <path d="M8 182C71 144 41 96 98 72s109 5 143-57M30 182C89 151 60 111 111 88s101 4 130-52M55 182c57-25 28-59 70-78s90 3 116-44" />
-      </svg>
+      <WrappedContours className="-bottom-10 -right-10 w-64" />
       <button type="button" onClick={dismiss} aria-label={ui('promo.dismiss')} className={`absolute right-2 top-2 grid size-11 place-items-center rounded-full hover:bg-primary/10 ${FOCUS}`}>
         <span className="material-symbols-outlined text-[22px]" aria-hidden="true">close</span>
       </button>

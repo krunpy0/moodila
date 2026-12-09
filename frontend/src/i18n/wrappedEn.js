@@ -33,11 +33,8 @@ export const wrappedEn = {
     storyLabel: 'Year recap {year}',
     slideOf: 'Slide {n} of {total}',
     opener: {
-      kicker: 'Moodila Wrapped',
-      title: 'Your year map',
-      subtitle: 'drawn from {daysText}',
-      subtitleGentle: 'A year, lived honestly',
-      hint: 'Swipe up',
+      title: 'Your {year} in Moodila',
+      subtitle: '{daysText} with journal entries',
     },
     intro: {
       overline: 'First entry of the year',
@@ -46,8 +43,7 @@ export const wrappedEn = {
     },
     numbers: {
       overline: 'Year in numbers',
-      daysLabel: 'days with yourself',
-      daysLabelGentle: 'days lived honestly',
+      daysLabel: 'Days with journal entries',
       percent: '{percent}% of the calendar year',
       distribution: 'Mood distribution',
       avg: 'Average mood',

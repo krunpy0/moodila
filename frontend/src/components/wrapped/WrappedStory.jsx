@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import AppLogo from '../AppLogo'
 import { isInteractiveTarget, QUIZ_REVEAL_DURATION } from '../../utils/wrappedModel'
-import WrappedBackdrop from './WrappedBackdrop'
+import WrappedContours from './WrappedContours'
 import { WrappedButton, WrappedIcon } from './WrappedControls'
 import WrappedGestureSurface from './WrappedGestureSurface'
 import ArchetypeSlide from './slides/ArchetypeSlide'
@@ -101,9 +101,11 @@ export default function WrappedStory({ data, slides, index, direction, onStep, o
         ref={stageRef}
         tabIndex={-1}
         aria-label={ui('storyLabel', { year: data.year })}
-        className={`wrapped-stage wrapped-slide wrapped-f-${slide.formula}`}
+        className={`wrapped-stage wrapped-slide ${slide.id === 'opener' ? 'wrapped-cover' : 'bg-background'}`}
       >
-        <WrappedBackdrop seed={data.year + index * 17} />
+        {slide.id === 'opener' && (
+          <WrappedContours className="bottom-0 -right-12 w-[min(95%,380px)]" />
+        )}
         <header className="wrapped-chrome relative z-10" data-hidden={hideChrome}>
           <div className="flex gap-1" aria-hidden="true">
             {slides.map(({ id }, i) => (

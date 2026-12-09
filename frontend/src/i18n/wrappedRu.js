@@ -33,11 +33,8 @@ export const wrappedRu = {
     storyLabel: 'Итоги года {year}',
     slideOf: 'Слайд {n} из {total}',
     opener: {
-      kicker: 'Moodila Wrapped',
-      title: 'Твоя карта года',
-      subtitle: 'из {daysText}',
-      subtitleGentle: 'Год, прожитый честно',
-      hint: 'Свайп вверх',
+      title: 'Твой {year} в Moodila',
+      subtitle: '{daysText} с записями',
     },
     intro: {
       overline: 'Первая запись года',
@@ -46,8 +43,7 @@ export const wrappedRu = {
     },
     numbers: {
       overline: 'Год в цифрах',
-      daysLabel: 'дней с собой',
-      daysLabelGentle: 'дней, прожитых честно',
+      daysLabel: 'Дни с записями',
       percent: '{percent}% календарного года',
       distribution: 'Распределение настроения',
       avg: 'Среднее настроение',

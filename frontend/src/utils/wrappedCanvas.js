@@ -1,19 +1,16 @@
 // Canvas export for Moodila Wrapped cards (no DOM-to-image libraries).
 // The pure model/text helpers are testable in Node; drawing needs a 2D canvas.
-import { getLocalizedTag } from './moods.js'
+import { getLocalizedTag, getMoodInfo } from './moods.js'
 import {
   archetypeKey,
   barcodeBars,
   clampMood,
-  dominantMood,
   formatDecimal,
   formatNumber,
   monthName,
   resolveTemplate,
   unitText,
 } from './wrappedModel.js'
-import { emblemPaths } from './wrappedEmblems.js'
-import { mulberry32, topoField, topoRings } from './wrappedTopo.js'
 
 export const CANVAS_FORMATS = {
   stories: { width: 1080, height: 1920 },
@@ -26,7 +23,6 @@ const FONT = {
   sans: '"Plus Jakarta Sans", Manrope, system-ui, sans-serif',
   mono: 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
 }
-const CREAM = '#F8F5EE'
 
 /* ------------------------------------------------------------------ */
 /* Pure helpers                                                         */
@@ -106,7 +102,6 @@ export function buildShareModel({ data, t, language, privacy = false }) {
   const archetype = data.archetype
     ? {
         key,
-        templateKey: data.archetype.template_key,
         name: resolveTemplate(data.archetype, t, language),
         role: resolveTemplate(data.archetype.role, t, language),
         description: t(`wrapped.archetypeDesc.${key}`, ''),
@@ -133,7 +128,7 @@ export function buildShareModel({ data, t, language, privacy = false }) {
   const months = (data.receipt || []).map((month) => ({
     month: month.month,
     label: monthName(month.month, language, 'short').toUpperCase(),
-    days: month.days,
+    days: month.entry_count,
     avg: month.avg_mood == null ? null : formatDecimal(month.avg_mood, language),
     mood: month.avg_mood == null ? null : clampMood(month.avg_mood),
     tag: privacy || !month.top_tag ? '' : getLocalizedTag(month.top_tag, t),
@@ -142,8 +137,6 @@ export function buildShareModel({ data, t, language, privacy = false }) {
   return {
     year: data.year,
     privacy,
-    gentle: Boolean(data.gentle_tone),
-    accentMood: dominantMood(data),
     title: t('wrapped.canvas.title', { year: data.year }),
     days: numbers.entry_count || 0,
     daysText: formatNumber(numbers.entry_count || 0, language),
@@ -157,7 +150,8 @@ export function buildShareModel({ data, t, language, privacy = false }) {
           count: tag.entry_count,
           countText: unitText(t, language, 'daysShort', tag.entry_count),
         })),
-    distribution: (numbers.mood_distribution || []).map((item) => ({
+    distribution: (numbers.mood_distribution || []).filter(({ count }) => count > 0).map((item) => ({
+      label: getMoodInfo(item.mood, t).label,
       mood: item.mood,
       percent: item.percentage,
       count: item.count,
@@ -185,7 +179,7 @@ export function buildShareModel({ data, t, language, privacy = false }) {
       totalArchetype: t('wrapped.canvas.totalArchetype'),
       thanks: t('wrapped.canvas.thanks'),
       footerLeft: 'Moodila',
-      footerRight: `MOODILA WRAPPED ${data.year}`,
+      footerRight: String(data.year),
     },
   }
 }
@@ -198,11 +192,9 @@ export function readThemePalette(root = document.documentElement) {
   const style = getComputedStyle(root)
   const color = (name, fallback) => parseTriplet(style.getPropertyValue(`--color-${name}`), fallback)
   const moods = {}
-  const moodContainers = {}
   const names = { 1: 'awful', 2: 'bad', 3: 'meh', 4: 'good', 5: 'rad' }
   for (const [value, name] of Object.entries(names)) {
     moods[value] = color(`mood-${name}`, [140, 92, 112])
-    moodContainers[value] = color(`mood-${name}-container`, [240, 236, 232])
   }
   return {
     background: color('background', [248, 247, 245]),
@@ -212,38 +204,19 @@ export function readThemePalette(root = document.documentElement) {
     onSurfaceVariant: color('on-surface-variant', [106, 102, 97]),
     outline: color('outline-variant', [216, 212, 207]),
     primary: color('primary', [140, 92, 112]),
+    primaryContainer: color('primary-container', [242, 222, 231]),
+    onPrimaryContainer: color('on-primary-container', [57, 31, 44]),
+    tertiaryContainer: color('tertiary-container', [244, 235, 210]),
     onPrimary: color('on-primary', [255, 255, 255]),
     secondary: color('secondary', [97, 114, 122]),
     tertiary: color('tertiary', [138, 118, 66]),
     moods,
-    moodContainers,
   }
 }
 
 /* ------------------------------------------------------------------ */
 /* Canvas drawing                                                       */
 /* ------------------------------------------------------------------ */
-
-let grainTile = null
-function getGrain() {
-  if (grainTile) return grainTile
-  const tile = document.createElement('canvas')
-  tile.width = 128
-  tile.height = 128
-  const ctx = tile.getContext('2d')
-  const image = ctx.createImageData(128, 128)
-  const random = mulberry32(7)
-  for (let i = 0; i < image.data.length; i += 4) {
-    const v = Math.round(random() * 255)
-    image.data[i] = v
-    image.data[i + 1] = v
-    image.data[i + 2] = v
-    image.data[i + 3] = 255
-  }
-  ctx.putImageData(image, 0, 0)
-  grainTile = tile
-  return tile
-}
 
 function roundRectPath(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2)
@@ -282,64 +255,21 @@ function drawLines(ctx, text, x, y, maxWidth, lineHeight, maxLines, opts) {
   return y + lines.length * lineHeight
 }
 
-function strokePath(ctx, d, color, width) {
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  ctx.stroke(new Path2D(d))
-}
-
-function drawEmblem(ctx, templateKey, cx, cy, size, color, stroke = 1.75) {
-  ctx.save()
-  ctx.translate(cx - size / 2, cy - size / 2)
-  ctx.scale(size / 64, size / 64)
-  for (const d of emblemPaths(templateKey)) strokePath(ctx, d, color, stroke)
-  ctx.restore()
-}
-
-function accentOf(model, palette) {
-  return model.gentle ? palette.secondary : palette.moods[model.accentMood]
-}
-
-function paintBase(ctx, W, H, palette, model, seed) {
-  const accent = accentOf(model, palette)
-  const second = palette.primary
+function paintBase(ctx, W, H, palette) {
   ctx.fillStyle = rgba(palette.background)
   ctx.fillRect(0, 0, W, H)
-
-  const glowA = ctx.createRadialGradient(W * 0.1, H * 0.06, 0, W * 0.1, H * 0.06, W * 1.0)
-  glowA.addColorStop(0, rgba(accent, 0.22))
-  glowA.addColorStop(1, rgba(accent, 0))
-  ctx.fillStyle = glowA
+  const tint = ctx.createLinearGradient(0, 0, W, H)
+  tint.addColorStop(0, rgba(palette.primaryContainer, 0.7))
+  tint.addColorStop(0.54, rgba(palette.background, 0))
+  tint.addColorStop(1, rgba(palette.tertiaryContainer, 0.45))
+  ctx.fillStyle = tint
   ctx.fillRect(0, 0, W, H)
-
-  const glowB = ctx.createRadialGradient(W * 0.92, H * 0.88, 0, W * 0.92, H * 0.88, W * 1.05)
-  glowB.addColorStop(0, rgba(second, 0.16))
-  glowB.addColorStop(1, rgba(second, 0))
-  ctx.fillStyle = glowB
-  ctx.fillRect(0, 0, W, H)
-
-  ctx.save()
-  topoField(W, H, seed, 3).forEach((rings, layer) => {
-    rings.forEach((d, i) => strokePath(ctx, d, rgba(palette.onSurfaceVariant, 0.1 + 0.025 * ((i + layer) % 3)), 2.2))
-  })
-  ctx.restore()
 }
 
-function paintGrain(ctx, W, H) {
-  ctx.save()
-  ctx.globalAlpha = 0.03
-  ctx.globalCompositeOperation = 'multiply'
-  ctx.fillStyle = ctx.createPattern(getGrain(), 'repeat')
-  ctx.fillRect(0, 0, W, H)
-  ctx.restore()
-}
-
-function drawFooter(ctx, W, H, model, palette, onDark = false) {
+function drawFooter(ctx, W, H, model, palette) {
   const px = 88
   const y = H - 70
-  const color = onDark ? rgba(palette.background, 0.8) : rgba(palette.onSurfaceVariant, 0.9)
+  const color = rgba(palette.onSurfaceVariant)
   ctx.save()
   ctx.strokeStyle = rgba(palette.outline, 0.7)
   ctx.lineWidth = 2
@@ -348,7 +278,7 @@ function drawFooter(ctx, W, H, model, palette, onDark = false) {
   ctx.lineTo(W - px, y - 38)
   ctx.stroke()
   ctx.restore()
-  drawText(ctx, model.labels.footerLeft, px, y, { family: FONT.display, style: 'italic', weight: 600, size: 34, color })
+  drawText(ctx, model.labels.footerLeft, px, y, { weight: 800, size: 32, color })
   drawText(ctx, model.labels.footerRight, W - px, y, { weight: 700, size: 22, color, align: 'right', spacing: 3 })
 }
 
@@ -372,110 +302,84 @@ function moodBar(ctx, x, y, w, h, distribution, palette) {
 
 function drawSummary(ctx, W, H, model, palette) {
   const stories = H > 1600
-  const px = 88
-  const accent = accentOf(model, palette)
-  const topH = Math.round(H * (stories ? 0.44 : 0.4))
-  paintBase(ctx, W, H, palette, model, model.year)
+  const x = 88
+  const width = W - 2 * x
+  const ink = rgba(palette.onSurface)
+  const muted = rgba(palette.onSurfaceVariant)
+  const surface = rgba(palette.surface)
+  const colors = { color: ink }
+  const top = stories ? 270 : 155
+  const rhythm = stories ? 130 : 54
 
-  // Upper tinted topographic zone.
-  ctx.save()
-  roundRectPath(ctx, 48, 48, W - 96, topH - 48, 64)
-  ctx.clip()
-  ctx.fillStyle = rgba(accent, 0.16)
-  ctx.fillRect(0, 0, W, topH)
-  const cx = W / 2
-  const cy = topH * (stories ? 0.6 : 0.62)
-  topoRings({ cx, cy, minRadius: 150, maxRadius: stories ? 520 : 420, rings: 8, seed: model.year + 3, squash: 0.8 }).forEach((d, i) =>
-    strokePath(ctx, d, rgba(accent, 0.18 + i * 0.03), 2.4),
-  )
-  ctx.restore()
-  drawText(ctx, model.title, W / 2, topH * (stories ? 0.2 : 0.2), {
-    family: FONT.display, style: 'italic', weight: 600, size: stories ? 66 : 58, color: rgba(palette.onSurface), align: 'center',
+  paintBase(ctx, W, H, palette)
+  drawLines(ctx, model.title, x, top, width, 84, 2, { ...colors, weight: 800, size: 72 })
+
+  const metricsY = top + (stories ? 240 : 155)
+  roundRectPath(ctx, x, metricsY, width, 170, 38)
+  ctx.fillStyle = surface
+  ctx.fill()
+
+  const metrics = [
+    [model.labels.daysInDiary, model.daysText],
+    [model.labels.avg, `${model.avgMood} / 5`],
+    model.streakText && [model.labels.streak, model.streakText],
+  ].filter(Boolean)
+  const cell = (width - 64) / metrics.length
+  metrics.forEach(([label, value], index) => {
+    const left = x + 32 + index * cell
+    drawLines(ctx, label, left, metricsY + 48, cell - 16, 26, 2, { weight: 600, size: 23, color: muted })
+    drawLines(ctx, value, left, metricsY + 132, cell - 16, 48, 1, { ...colors, weight: 800, size: 44 })
   })
 
-  // Emblem medal.
-  const medal = stories ? 200 : 170
-  ctx.save()
-  ctx.shadowColor = 'rgba(24, 23, 23, 0.14)'
-  ctx.shadowBlur = 44
-  ctx.shadowOffsetY = 16
-  ctx.fillStyle = rgba(palette.surface)
-  ctx.beginPath()
-  ctx.arc(cx, cy, medal, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.restore()
-  ctx.strokeStyle = rgba(accent, 0.5)
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.arc(cx, cy, medal - 14, 0, Math.PI * 2)
-  ctx.stroke()
-  drawEmblem(ctx, model.archetype?.templateKey, cx, cy, medal * 0.95, rgba(accent), 1.9)
-
-  // Two typographic columns.
-  const colGap = 56
-  const colW = (W - px * 2 - colGap) / 2
-  const leftX = px
-  const rightX = px + colW + colGap
-  let yLeft = topH + (stories ? 96 : 76)
-  let yRight = yLeft
-
-  drawText(ctx, model.labels.tags.toUpperCase(), leftX, yLeft, { weight: 700, size: 22, color: rgba(palette.onSurfaceVariant), spacing: 3 })
-  yLeft += 24
-  if (model.privacy || model.tags.length === 0) {
-    yLeft += 34
-    moodBar(ctx, leftX, yLeft, colW, 26, model.distribution, palette)
-    yLeft += 26 + 40
-  } else {
-    model.tags.forEach((tag, i) => {
-      yLeft += stories ? 62 : 50
-      drawText(ctx, String(i + 1).padStart(2, '0'), leftX, yLeft, { weight: 700, size: 22, color: rgba(accent) })
-      setFont(ctx, { weight: 600, size: stories ? 32 : 28 })
-      const name = wrapText((s) => ctx.measureText(s).width, tag.name, colW - 150, 1)[0] || ''
-      drawText(ctx, name, leftX + 52, yLeft, { weight: 600, size: stories ? 32 : 28, color: rgba(palette.onSurface) })
-      drawText(ctx, tag.countText, leftX + colW, yLeft, { weight: 600, size: 22, color: rgba(palette.onSurfaceVariant), align: 'right' })
+  let y = metricsY + 170 + rhythm
+  if (model.distribution.length > 0) {
+    drawText(ctx, model.labels.mood, x, y, { ...colors, weight: 700, size: 34 })
+    moodBar(ctx, x, y + 26, width, 22, model.distribution, palette)
+    const legend = [...model.distribution].sort((a, b) => b.mood - a.mood)
+    legend.forEach(({ mood, label, percent }, index) => {
+      const left = x + (index % 3) * (width / 3)
+      const baseline = y + 91 + Math.floor(index / 3) * 34
+      ctx.fillStyle = rgba(palette.moods[mood])
+      ctx.beginPath()
+      ctx.arc(left + 8, baseline - 8, 8, 0, Math.PI * 2)
+      ctx.fill()
+      drawLines(ctx, `${label} · ${Math.round(percent)}%`, left + 25, baseline, width / 3 - 35, 28, 1, { weight: 600, size: 23, color: muted })
     })
-    yLeft += 40
+    y += 91 + (Math.ceil(legend.length / 3) - 1) * 34 + rhythm
   }
-  yLeft += stories ? 40 : 18
-  drawText(ctx, model.daysText, leftX, yLeft + 96, { weight: 800, size: stories ? 120 : 100, color: rgba(palette.onSurface), spacing: -4 })
-  drawText(ctx, model.labels.daysInDiary, leftX, yLeft + 96 + 44, { weight: 600, size: 26, color: rgba(palette.onSurfaceVariant) })
 
-  drawText(ctx, model.labels.archetype.toUpperCase(), rightX, yRight, { weight: 700, size: 22, color: rgba(palette.onSurfaceVariant), spacing: 3 })
-  yRight += 64
-  if (model.archetype) {
-    yRight = drawLines(ctx, model.archetype.name, rightX, yRight, colW, stories ? 56 : 50, 3, {
-      family: FONT.display, style: 'italic', weight: 600, size: stories ? 52 : 46, color: rgba(palette.onSurface),
+  const hasTags = model.tags.length > 0
+  const columnWidth = hasTags && model.archetype ? (width - 52) / 2 : width
+  if (hasTags) {
+    drawText(ctx, model.labels.tags, x, y, { ...colors, weight: 700, size: 34 })
+    model.tags.forEach((tag, index) => {
+      const row = y + 56 + index * (stories ? 64 : 46)
+      drawLines(ctx, tag.name, x, row, columnWidth - 126, 34, 1, { ...colors, weight: 600, size: 28 })
+      drawText(ctx, tag.countText, x + columnWidth, row, { align: 'right', size: 23, color: muted })
     })
+  }
+  if (model.archetype) {
+    const left = hasTags ? x + columnWidth + 52 : x
+    drawText(ctx, model.labels.archetype, left, y, { ...colors, weight: 700, size: 34 })
+    const end = drawLines(ctx, model.archetype.name, left, y + 57, columnWidth, 44, 2, { ...colors, weight: 800, size: 40 })
     if (model.archetype.role) {
-      yRight += 6
-      yRight = drawLines(ctx, model.archetype.role, rightX, yRight, colW, 34, 2, { weight: 600, size: 26, color: rgba(accent) })
+      drawLines(ctx, model.archetype.role, left, end + 10, columnWidth, 32, 2, { weight: 600, size: 26, color: muted })
     }
   }
-  yRight += stories ? 56 : 36
-  const stats = [
-    model.streakText ? [model.labels.streak, model.streakText] : null,
-    [model.labels.avg, `${model.avgMood} / 5`],
-  ].filter(Boolean)
-  stats.forEach(([label, value]) => {
-    drawText(ctx, label, rightX, yRight, { weight: 600, size: 24, color: rgba(palette.onSurfaceVariant) })
-    drawText(ctx, value, rightX, yRight + 56, { weight: 800, size: 48, color: rgba(palette.onSurface), spacing: -1 })
-    yRight += stories ? 128 : 112
-  })
 
   drawFooter(ctx, W, H, model, palette)
-  paintGrain(ctx, W, H)
 }
 
 function drawBook(ctx, W, H, model, palette) {
   const stories = H > 1600
-  const accent = accentOf(model, palette)
-  paintBase(ctx, W, H, palette, model, model.year + 9)
+  paintBase(ctx, W, H, palette)
 
   const bw = stories ? 680 : 620
   const bh = stories ? 900 : 800
   const x = (W - bw) / 2 - 12
   const y = stories ? 330 : 150
-  const cover = shade(accent, -0.42)
+  const cover = palette.primaryContainer
+  const coverInk = rgba(palette.onPrimaryContainer)
   const spine = 52
 
   // Page block to the right of the cover.
@@ -520,8 +424,8 @@ function drawBook(ctx, W, H, model, palette) {
 
   const inner = x + spine + 44
   const innerW = bw - spine - 88
-  drawText(ctx, model.labels.press.toUpperCase(), inner, y + 82, { weight: 700, size: 21, color: 'rgba(248, 245, 238, 0.82)', spacing: 4 })
-  ctx.strokeStyle = 'rgba(248, 245, 238, 0.4)'
+  drawText(ctx, model.labels.press.toUpperCase(), inner, y + 82, { weight: 700, size: 21, color: coverInk, spacing: 4 })
+  ctx.strokeStyle = rgba(palette.onPrimaryContainer, 0.3)
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.moveTo(inner, y + 108)
@@ -533,29 +437,12 @@ function drawBook(ctx, W, H, model, palette) {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.22)'
     ctx.shadowOffsetY = 2
     drawLines(ctx, model.book.title, inner, y + 200, innerW, stories ? 62 : 56, 5, {
-      family: FONT.display, weight: 600, size: stories ? 54 : 48, color: CREAM,
+      family: FONT.display, weight: 600, size: stories ? 54 : 48, color: coverInk,
     })
     ctx.restore()
   }
 
-  // Topographic medallion.
-  const mx = inner + innerW / 2
-  const my = y + bh - 270
-  ctx.save()
-  ctx.beginPath()
-  ctx.ellipse(mx, my, 140, 108, 0, 0, Math.PI * 2)
-  ctx.clip()
-  topoRings({ cx: mx, cy: my, minRadius: 16, maxRadius: 150, rings: 7, seed: model.year + 4, squash: 0.8 }).forEach((d, i) =>
-    strokePath(ctx, d, `rgba(248, 245, 238, ${0.22 + i * 0.05})`, 2.2),
-  )
-  ctx.restore()
-  ctx.strokeStyle = 'rgba(248, 245, 238, 0.55)'
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.ellipse(mx, my, 140, 108, 0, 0, Math.PI * 2)
-  ctx.stroke()
-
-  drawText(ctx, model.labels.edition.toUpperCase(), inner, y + bh - 56, { weight: 700, size: 20, color: 'rgba(248, 245, 238, 0.78)', spacing: 3 })
+  drawText(ctx, model.labels.edition.toUpperCase(), inner, y + bh - 56, { weight: 700, size: 20, color: coverInk, spacing: 3 })
 
   // Bookmark ribbon.
   const rx = x + bw - 120
@@ -572,18 +459,17 @@ function drawBook(ctx, W, H, model, palette) {
   const captionY = y + bh + (stories ? 150 : 140)
   if (model.book) {
     drawText(ctx, `${model.book.pagesText} · ${model.book.wordsText}`, W / 2, captionY, {
-      family: FONT.display, style: 'italic', weight: 500, size: 38, color: rgba(palette.onSurface), align: 'center',
+      weight: 600, size: 34, color: rgba(palette.onSurface), align: 'center',
     })
     if (model.book.subtitle) {
       drawText(ctx, model.book.subtitle, W / 2, captionY + 52, { weight: 600, size: 26, color: rgba(palette.onSurfaceVariant), align: 'center' })
     }
   }
   drawFooter(ctx, W, H, model, palette)
-  paintGrain(ctx, W, H)
 }
 
 function zigzag(ctx, x, y, w, depth, up) {
-  const teeth = Math.round(w / 26)
+  const teeth = Math.round(Math.abs(w) / 26)
   const step = w / teeth
   for (let i = 0; i <= teeth; i += 1) {
     ctx.lineTo(x + i * step, y + (i % 2 === 0 ? 0 : up ? -depth : depth))
@@ -592,7 +478,7 @@ function zigzag(ctx, x, y, w, depth, up) {
 
 function drawReceipt(ctx, W, H, model, palette) {
   const stories = H > 1600
-  paintBase(ctx, W, H, palette, model, model.year + 17)
+  paintBase(ctx, W, H, palette)
 
   const paperW = 820
   const x = (W - paperW) / 2
@@ -701,7 +587,6 @@ function drawReceipt(ctx, W, H, model, palette) {
   drawText(ctx, model.labels.thanks, mid, cursor + barcodeH - 4, { family: mono, weight: 700, size: 20, color: rgba(palette.onSurfaceVariant), align: 'center', spacing: 4 })
 
   drawFooter(ctx, W, H, model, palette)
-  paintGrain(ctx, W, H)
 }
 
 const TEMPLATE_RENDERERS = { summary: drawSummary, book: drawBook, receipt: drawReceipt }
@@ -710,7 +595,6 @@ async function ensureFonts() {
   if (typeof document === 'undefined' || !document.fonts?.load) return
   try {
     await Promise.all([
-      document.fonts.load('italic 600 40px Newsreader'),
       document.fonts.load('600 40px Newsreader'),
       document.fonts.load('800 40px "Plus Jakarta Sans"'),
       document.fonts.load('600 24px "Plus Jakarta Sans"'),

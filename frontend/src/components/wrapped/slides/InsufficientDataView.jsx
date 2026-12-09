@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import WrappedBackdrop from '../WrappedBackdrop'
 import { WrappedButton, WrappedYearPicker } from '../WrappedControls'
 import { useWrappedText } from './shared'
 
@@ -13,8 +12,7 @@ export default function InsufficientDataView({ data, onClose, onYearChange }) {
   const progress = Math.min(1, count / 5)
 
   return (
-    <div className="wrapped-slide wrapped-f-b relative flex h-full min-h-0 flex-col px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
-      <WrappedBackdrop seed={data.year} />
+    <div className="wrapped-slide relative flex h-full min-h-0 flex-col px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
       <div className="relative flex justify-end gap-2">
         <WrappedYearPicker data={data} onYearChange={onYearChange} />
         <WrappedButton icon="close" label={ui('close')} onClick={onClose} />

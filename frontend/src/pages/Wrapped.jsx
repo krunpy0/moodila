@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useWrappedQuery } from '../api/queries'
 import ErrorNotice from '../components/ErrorNotice'
-import WrappedBackdrop from '../components/wrapped/WrappedBackdrop'
 import { WrappedButton } from '../components/wrapped/WrappedControls'
 import WrappedHub from '../components/wrapped/WrappedHub'
 import WrappedStory from '../components/wrapped/WrappedStory'
@@ -10,7 +9,7 @@ import InsufficientDataView from '../components/wrapped/slides/InsufficientDataV
 import { useWrappedText } from '../components/wrapped/slides/shared'
 import { haptics } from '../utils/haptics'
 import { safeNavigateBack } from '../utils/navigation'
-import { buildSlides, dominantMood, moodTriplet, shareTemplateFor, slideIndexById } from '../utils/wrappedModel'
+import { buildSlides, shareTemplateFor, slideIndexById } from '../utils/wrappedModel'
 import '../components/wrapped/wrapped.css'
 
 export default function Wrapped() {
@@ -40,12 +39,10 @@ export default function Wrapped() {
     <main
       className="wrapped-root bg-background text-on-surface"
       data-gentle={data?.gentle_tone ?? false}
-      style={{ '--wrapped-accent': `var(${moodTriplet(dominantMood(data))})` }}
     >
       {unavailable || !data ? (
         <div className="wrapped-story-grid">
-          <section className="wrapped-stage wrapped-slide wrapped-f-b">
-            <WrappedBackdrop seed={year} />
+          <section className="wrapped-stage wrapped-slide bg-background">
             <header className="flex justify-end">
               <WrappedButton icon="close" label={ui('close')} onClick={onClose} />
             </header>
@@ -68,7 +65,7 @@ export default function Wrapped() {
         </div>
       ) : data.mode === 'insufficient_data' ? (
         <div className="wrapped-story-grid">
-          <div className="wrapped-stage wrapped-slide wrapped-f-b wrapped-stage-empty">
+          <div className="wrapped-stage wrapped-slide bg-background wrapped-stage-empty">
             <InsufficientDataView data={data} onClose={onClose} onYearChange={onYearChange} />
           </div>
         </div>

@@ -21,7 +21,7 @@ test('short taps, held presses and fast swipes are distinct actions', () => {
   assert.equal(wrappedGestureStep({ ...tap, dx: 36 }), -1)
 })
 
-test('slide plans follow available data and avoid inverse slides in gentle mode', () => {
+test('slide plans follow available data', () => {
   assert.deepEqual(buildSlides({ mode: 'insufficient_data' }), [])
   assert.deepEqual(
     buildSlides({ mode: 'mini', intro_day: {}, book: {} }).map(({ id }) => id),
@@ -35,7 +35,6 @@ test('slide plans follow available data and avoid inverse slides in gentle mode'
     receipt: [{ month: 1 }],
   })
   assert.deepEqual(slides.map(({ id }) => id), ['opener', 'numbers', 'streak', 'social', 'receipt', 'share'])
-  assert.equal(slides.some(({ formula }) => formula === 'c'), false)
 })
 
 test('every export template drops diary tags in private mode', () => {
@@ -56,7 +55,7 @@ test('every export template drops diary tags in private mode', () => {
       pages: 16,
       words: 42,
     },
-    receipt: [{ month: 1, days: 16, top_tag: tag, avg_mood: 4 }],
+    receipt: [{ month: 1, entry_count: 16, top_tag: tag, avg_mood: 4 }],
   }
   const regular = buildShareModel({ data, t, language: 'en' })
   const privateCard = buildShareModel({ data, t, language: 'en', privacy: true })

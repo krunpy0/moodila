@@ -17,7 +17,7 @@ export default function IntroSlide({ data, slide }) {
       <div className="mt-1">
         <p className="wrapped-display wrapped-rise text-[clamp(26px,8vw,32px)] leading-tight">{ui('intro.lead')}</p>
         <p
-          className="wrapped-display wrapped-rise wrapped-hi text-[clamp(30px,9.4vw,38px)] italic leading-tight"
+          className="wrapped-display wrapped-rise wrapped-hi text-[clamp(30px,9.4vw,38px)] leading-tight"
           style={{ '--d': '120ms' }}
         >
           {formatLongDate(intro.date, language)}
@@ -64,7 +64,7 @@ export default function IntroSlide({ data, slide }) {
             ))}
           </div>
           {intro.excerpt && (
-            <p className="wrapped-display mt-3 line-clamp-3 break-words text-body-md italic text-on-surface">
+            <p className="mt-3 line-clamp-3 break-words text-body-md text-on-surface">
               «{intro.excerpt}»
             </p>
           )}

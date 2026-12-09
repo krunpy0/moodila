@@ -26,28 +26,26 @@ export const MOOD_CONTAINER_VAR = {
 
 export const clampMood = (value) => Math.min(5, Math.max(1, Math.round(Number(value) || 3)))
 export const moodVar = (value) => `var(${MOOD_VAR[clampMood(value)]})`
-export const moodTriplet = (value) => MOOD_VAR[clampMood(value)]
 
 /* ------------------------------------------------------------------ */
 /* Slide plan                                                           */
 /* ------------------------------------------------------------------ */
 
-// formula: a = Editorial Paper, b = Tinted Sanctuary, c = Editorial Inverse, d = Seasonal Strata
 const DEFINITIONS = {
-  opener: { formula: 'c', gentleFormula: 'b', duration: 4500 },
-  intro: { formula: 'a', duration: 7000 },
-  numbers: { formula: 'b', duration: 8000, analytic: true },
-  streak: { formula: 'c', gentleFormula: 'a', duration: 7000, analytic: true },
-  quiz: { formula: 'b', duration: 0 },
-  evolution: { formula: 'd', duration: 9000, analytic: true },
-  tags: { formula: 'a', duration: 8500, analytic: true },
-  archetype: { formula: 'b', duration: 8500 },
-  openness: { formula: 'd', duration: 7500 },
-  social: { formula: 'c', gentleFormula: 'a', duration: 9000 },
-  book: { formula: 'b', duration: 8500 },
-  receipt: { formula: 'a', duration: 0 },
-  timeMachine: { formula: 'c', gentleFormula: 'a', duration: 8000 },
-  share: { formula: 'a', duration: 0 },
+  opener: { duration: 4500 },
+  intro: { duration: 7000 },
+  numbers: { duration: 8000, analytic: true },
+  streak: { duration: 7000, analytic: true },
+  quiz: { duration: 0 },
+  evolution: { duration: 9000, analytic: true },
+  tags: { duration: 8500, analytic: true },
+  archetype: { duration: 8500 },
+  openness: { duration: 7500 },
+  social: { duration: 9000 },
+  book: { duration: 8500 },
+  receipt: { duration: 0 },
+  timeMachine: { duration: 8000 },
+  share: { duration: 0 },
 }
 
 export const QUIZ_REVEAL_DURATION = 4500
@@ -73,7 +71,6 @@ const ORDER = Object.keys(DEFINITIONS)
 
 export function buildSlides(data) {
   if (!data || data.mode === 'insufficient_data') return []
-  const gentle = Boolean(data.gentle_tone)
   const slides = []
   for (const id of ORDER) {
     if (!AVAILABILITY[id](data)) continue
@@ -81,7 +78,6 @@ export function buildSlides(data) {
     slides.push({
       id,
       chapter: slides.length,
-      formula: gentle && def.gentleFormula ? def.gentleFormula : def.formula,
       duration: def.duration,
       autoAdvance: def.duration > 0,
       analytic: Boolean(def.analytic),
@@ -99,10 +95,6 @@ export function shareTemplateFor(slideId) {
   if (slideId === 'book') return 'book'
   if (slideId === 'receipt') return 'receipt'
   return 'summary'
-}
-
-export function dominantMood(data) {
-  return clampMood(data?.numbers?.dominant_mood || data?.numbers?.avg_mood || 3)
 }
 
 /* ------------------------------------------------------------------ */
@@ -215,9 +207,9 @@ export function streakDots(days, max = 21) {
 export function peakMonth(receipt = []) {
   let best = null
   for (const month of receipt) {
-    if (!best || month.days > best.days) best = month
+    if (!best || month.entry_count > best.entry_count) best = month
   }
-  return best && best.days > 0 ? best : null
+  return best && best.entry_count > 0 ? best : null
 }
 
 /** Deterministic mood barcode: every month contributes bars scaled by how much was written. */
@@ -225,13 +217,13 @@ export function barcodeBars(receipt = []) {
   const bars = []
   receipt.forEach((month, index) => {
     const random = mulberry32(month.month * 97 + 11)
-    const count = month.days > 0 ? Math.min(8, 2 + Math.round(month.days / 4)) : 1
+    const count = month.entry_count > 0 ? Math.min(8, 2 + Math.round(month.entry_count / 4)) : 1
     for (let i = 0; i < count; i += 1) {
       bars.push({
         month: month.month,
-        width: month.days > 0 ? 1 + Math.round(random() * 2) : 1,
+        width: month.entry_count > 0 ? 1 + Math.round(random() * 2) : 1,
         mood: month.avg_mood == null ? null : clampMood(month.avg_mood),
-        alpha: month.days > 0 ? 0.55 + Math.min(0.45, month.days / 40) : 0.18,
+        alpha: month.entry_count > 0 ? 0.55 + Math.min(0.45, month.entry_count / 40) : 0.18,
       })
     }
     if (index < receipt.length - 1) bars.push({ month: month.month, width: 2, mood: null, alpha: 0, gap: true })

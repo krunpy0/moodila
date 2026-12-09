@@ -1,11 +1,10 @@
-/* Moodila Wrapped — tokens, formulas and motion. Everything resolves through theme variables. */
+/* Theme and motion for the Moodila year recap. */
 
 .wrapped-root {
   --wrapped-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --wrapped-ease-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
   --wrapped-ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
   --wrapped-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
-  --wrapped-topo-duration: 18s;
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -15,23 +14,11 @@
 }
 .wrapped-root[data-gentle="true"] {
   --wrapped-ease-spring: var(--wrapped-ease-standard);
-  --wrapped-topo-duration: 28s;
 }
-
-.wrapped-root[data-gentle="true"] .wrapped-slide {
-  --slide-accent: var(--color-secondary);
-}
-
-/* ---------- Slide formulas ---------- */
 
 .wrapped-slide {
-  --slide-accent: var(--wrapped-accent, var(--color-mood-good));
-  --slide-hi: var(--color-primary);
-  --slide-paper: var(--color-surface-container-lowest);
-  --slide-ink: var(--color-on-surface);
   position: relative;
   isolation: isolate;
-  color: rgb(var(--slide-ink));
 }
 
 .wrapped-story-grid {
@@ -54,6 +41,10 @@
 
 .wrapped-stage-empty {
   padding: 0;
+}
+
+.wrapped-cover {
+  background: linear-gradient(145deg, rgb(var(--color-primary-container) / 0.7), rgb(var(--color-surface-container-lowest)) 57%, rgb(var(--color-tertiary-container) / 0.45)), rgb(var(--color-background));
 }
 
 .wrapped-story-content {
@@ -106,7 +97,7 @@
 .wrapped-hub {
   padding-block: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
   overscroll-behavior: contain;
-  background: radial-gradient(ellipse at top left, rgb(var(--wrapped-accent) / 0.12), transparent 70%);
+  background: radial-gradient(ellipse at top left, rgb(var(--color-primary-container) / 0.12), transparent 70%);
 }
 
 .wrapped-hub-tile {
@@ -124,7 +115,7 @@
     place-content: center;
     align-items: center;
     gap: 12px clamp(16px, 5vw, 64px);
-    background: radial-gradient(ellipse at center, rgb(var(--wrapped-accent) / 0.18), transparent 68%);
+    background: radial-gradient(ellipse at center, rgb(var(--color-primary-container) / 0.18), transparent 68%);
   }
   .wrapped-stage {
     grid-column: 2;
@@ -144,69 +135,12 @@
   }
 }
 
-/* A — Editorial Paper */
-.wrapped-f-a {
-  background: rgb(var(--color-background));
-}
-
-/* B — Tinted Sanctuary */
-.wrapped-f-b {
-  background: rgb(var(--color-background));
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, rgb(var(--slide-accent)) 14%, rgb(var(--color-background))),
-    color-mix(in srgb, rgb(var(--slide-accent)) 6%, rgb(var(--color-background)))
-  );
-}
-.dark .wrapped-f-b {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, rgb(var(--slide-accent)) 20%, rgb(var(--color-background))),
-    color-mix(in srgb, rgb(var(--slide-accent)) 9%, rgb(var(--color-background)))
-  );
-}
-
-/* C — Editorial Inverse */
-.wrapped-f-c {
-  --slide-ink: var(--color-inverse-on-surface);
-  --slide-hi: var(--color-inverse-primary);
-  --slide-paper: var(--color-inverse-surface);
-  background: rgb(var(--color-inverse-surface));
-}
-.dark .wrapped-f-c {
-  --slide-ink: var(--color-on-surface);
-  --slide-hi: var(--color-primary);
-  background: rgb(var(--color-surface-dim));
-}
-
-/* D — Seasonal Strata */
-.wrapped-f-d {
-  background: rgb(var(--color-background));
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, rgb(var(--color-primary-container)) 80%, rgb(var(--color-background))) 0%,
-    color-mix(in srgb, rgb(var(--color-tertiary-container)) 55%, rgb(var(--color-background))) 52%,
-    color-mix(in srgb, rgb(var(--color-secondary-container)) 80%, rgb(var(--color-background))) 100%
-  );
-}
-.dark .wrapped-f-d {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, rgb(var(--color-primary-container)) 38%, rgb(var(--color-background))) 0%,
-    color-mix(in srgb, rgb(var(--color-tertiary-container)) 26%, rgb(var(--color-background))) 52%,
-    color-mix(in srgb, rgb(var(--color-secondary-container)) 38%, rgb(var(--color-background))) 100%
-  );
-}
-
 .wrapped-hi {
-  color: rgb(var(--slide-hi));
-}
-.wrapped-accent {
-  color: rgb(var(--slide-accent));
+  color: rgb(var(--color-primary));
 }
 .wrapped-glass {
-  background: color-mix(in srgb, currentColor 8%, transparent);
-  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  background: rgb(var(--color-surface-container));
+  border: 1px solid rgb(var(--color-outline-variant) / 0.2);
 }
 .wrapped-paper {
   background: rgb(var(--color-surface-container-lowest));
@@ -218,12 +152,12 @@
 .wrapped-num {
   font-family: "Plus Jakarta Sans", Manrope, system-ui, sans-serif;
   font-weight: 800;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
   line-height: 0.95;
 }
 .wrapped-display {
-  font-family: "Newsreader", Georgia, serif;
+  font-weight: 700;
   letter-spacing: -0.03em;
 }
 .wrapped-mono {
@@ -231,76 +165,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Backdrop layers ---------- */
-
-.wrapped-backdrop {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: -1;
-}
-.wrapped-orb {
-  position: absolute;
-  width: 78%;
-  aspect-ratio: 1;
-  border-radius: 9999px;
-  filter: blur(64px);
-  opacity: 0.2;
-  will-change: transform;
-  animation: wrappedOrbFloat 14s ease-in-out infinite alternate;
-}
-.dark .wrapped-orb {
-  opacity: 0.26;
-}
-.wrapped-topo-layer {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke: rgb(var(--color-outline-variant) / 0.45);
-  stroke-width: 1.2;
-  vector-effect: non-scaling-stroke;
-  transform-origin: center;
-  will-change: transform;
-  animation: wrappedTopoDrift var(--wrapped-topo-duration) ease-in-out infinite alternate;
-}
-.dark .wrapped-topo-layer {
-  stroke: rgb(var(--color-outline-variant) / 0.22);
-}
-.wrapped-f-c .wrapped-topo-layer {
-  stroke: rgb(var(--slide-hi) / 0.3);
-}
-.dark .wrapped-f-c .wrapped-topo-layer {
-  stroke: rgb(var(--slide-hi) / 0.28);
-}
-.wrapped-f-b .wrapped-topo-layer,
-.wrapped-f-d .wrapped-topo-layer {
-  stroke: rgb(var(--slide-accent) / 0.26);
-}
-.wrapped-grain {
-  position: absolute;
-  inset: 0;
-  opacity: 0.035;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-.dark .wrapped-grain {
-  mix-blend-mode: screen;
-  opacity: 0.045;
-}
-
 /* ---------- Keyframes ---------- */
 
-@keyframes wrappedTopoDrift {
-  from { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-  to { transform: translate3d(10px, -8px, 0) scale(1.045) rotate(1.5deg); }
-}
-@keyframes wrappedOrbFloat {
-  from { transform: translate3d(-4%, -2%, 0) scale(1); }
-  to { transform: translate3d(6%, 4%, 0) scale(1.12); }
-}
 @keyframes wrappedProgressFill {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
@@ -349,13 +215,6 @@
   from { clip-path: inset(0 0 92% 0); transform: translateY(-18px); opacity: 0.7; }
   to { clip-path: inset(0 0 0% 0); transform: translateY(0); opacity: 1; }
 }
-@keyframes wrappedPortal {
-  from { opacity: 0; transform: scale(0.6); }
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes wrappedSpin {
-  to { transform: rotate(360deg); }
-}
 @keyframes wrappedBookIn {
   from { opacity: 0; transform: perspective(900px) rotateY(-14deg) scale(0.94); }
   to { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
@@ -371,10 +230,6 @@
 @keyframes wrappedBreathe {
   from { transform: scale(1); opacity: 0.55; }
   to { transform: scale(1.04); opacity: 1; }
-}
-@keyframes wrappedIdleTilt {
-  0% { transform: perspective(900px) rotateX(2deg) rotateY(-3deg); }
-  100% { transform: perspective(900px) rotateX(-2deg) rotateY(3deg); }
 }
 
 /* ---------- Animation utilities ---------- */
@@ -420,11 +275,7 @@
   animation-name: wrappedStampInGentle;
 }
 .wrapped-receipt-print { animation: wrappedReceiptPrint 780ms var(--wrapped-ease-fluid) both; }
-.wrapped-portal {
-  animation: wrappedPortal 700ms var(--wrapped-ease-fluid) both;
-  animation-delay: var(--d, 0ms);
-}
-.wrapped-spin-slow { animation: wrappedSpin 40s linear infinite; }
+.wrapped-receipt { --receipt-paper: var(--color-surface-container-lowest); }
 .wrapped-book-in { animation: wrappedBookIn 700ms var(--wrapped-ease-fluid) both; }
 .wrapped-book-sheen::after {
   content: "";
@@ -437,7 +288,6 @@
 }
 .wrapped-polaroid { animation: wrappedPolaroid 650ms var(--wrapped-ease-fluid) both; }
 .wrapped-breathe { animation: wrappedBreathe 4s ease-in-out infinite alternate; }
-.wrapped-idle-tilt { animation: wrappedIdleTilt 6s ease-in-out infinite alternate; }
 
 /* ---------- Trading card ---------- */
 
@@ -503,10 +353,6 @@
 @media (prefers-reduced-motion: reduce) {
   .wrapped-hub-tile,
   .wrapped-chrome { transition: none; }
-  .wrapped-topo-layer,
-  .wrapped-orb,
-  .wrapped-idle-tilt,
-  .wrapped-spin-slow,
   .wrapped-breathe {
     animation: none !important;
   }
@@ -518,7 +364,6 @@
   .wrapped-grow-x,
   .wrapped-grow-y,
   .wrapped-stamp-in,
-  .wrapped-portal,
   .wrapped-book-in,
   .wrapped-polaroid,
   .wrapped-receipt-print {

@@ -32,7 +32,7 @@ export default function ReceiptSlide({ data, slide }) {
   const { t, language, ui, tag } = useWrappedText()
   const receipt = data.receipt
   const peak = peakMonth(receipt)
-  const maxDays = Math.max(1, ...receipt.map((month) => month.days))
+  const maxDays = Math.max(1, ...receipt.map((month) => month.entry_count))
   const bars = useMemo(() => barcodeBars(receipt), [receipt])
   const barUnits = bars.reduce((sum, bar) => sum + bar.width + 1, 0)
   const archetype = data.archetype ? resolveTemplate(data.archetype, t, language) : ''
@@ -51,7 +51,7 @@ export default function ReceiptSlide({ data, slide }) {
             style={{ background: 'rgb(var(--receipt-paper))' }}
           >
             <header className="pt-2 text-center">
-              <p className="text-[13px] font-bold tracking-[0.22em]">MOODILA JOURNAL CO.</p>
+              <p className="text-[13px] font-bold tracking-[0.22em]">Moodila</p>
               <p className="mt-1 text-[10px] tracking-wide text-on-surface-variant">{ui('receipt.period', { year: data.year })}</p>
             </header>
             <hr className="my-3 border-t border-dashed border-outline-variant" />
@@ -59,16 +59,16 @@ export default function ReceiptSlide({ data, slide }) {
             <div className="flex h-20 items-end gap-1" role="img" aria-label={ui('receipt.overline')}>
               {receipt.map((month, i) => {
                 const isPeak = peak && month.month === peak.month
-                const height = month.days > 0 ? Math.max(10, (month.days / maxDays) * 100) : 6
+                const height = month.entry_count > 0 ? Math.max(10, (month.entry_count / maxDays) * 100) : 6
                 return (
                   <div key={month.month} className="relative flex h-full flex-1 flex-col items-center justify-end">
-                    {isPeak && <span className="mb-0.5 text-[10px] font-bold tabular-nums">{month.days}</span>}
+                    {isPeak && <span className="mb-0.5 text-[10px] font-bold tabular-nums">{month.entry_count}</span>}
                     <span
                       className="wrapped-grow-y w-full rounded-full"
                       style={{
                         height: `${height}%`,
                         background: month.avg_mood == null ? 'rgb(var(--color-surface-container-highest))' : `rgb(${moodVar(month.avg_mood)})`,
-                        opacity: month.days === 0 ? 1 : isPeak ? 1 : 0.62,
+                        opacity: month.entry_count === 0 ? 1 : isPeak ? 1 : 0.62,
                         '--d': `${350 + i * 35}ms`,
                       }}
                     />
@@ -104,7 +104,7 @@ export default function ReceiptSlide({ data, slide }) {
               </thead>
               <tbody>
                 {receipt.map((month, i) => {
-                  const empty = month.days === 0
+                  const empty = month.entry_count === 0
                   return (
                     <tr
                       key={month.month}
@@ -119,7 +119,7 @@ export default function ReceiptSlide({ data, slide }) {
                         />
                         <span className="uppercase">{monthName(month.month, language, 'short')}</span>
                       </td>
-                      <td className="py-[3px] text-right tabular-nums">{empty ? '—' : month.days}</td>
+                      <td className="py-[3px] text-right tabular-nums">{empty ? '—' : month.entry_count}</td>
                       <td className="py-[3px] text-right tabular-nums">{empty || month.avg_mood == null ? '—' : formatDecimal(month.avg_mood, language)}</td>
                       <td className="truncate py-[3px] pl-2 text-on-surface-variant">{month.top_tag ? tag(month.top_tag) : ''}</td>
                     </tr>
