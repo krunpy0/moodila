@@ -73,7 +73,7 @@ internal/repository/     internal/services/push/   internal/storage/
 - Инициализирует мониторинг Sentry (если задан `SENTRY_DSN`).
 - Запускает фоновый планировщик резервного копирования БД (`internal/backup`).
 - Подключается к пулу соединений PostgreSQL (`internal/db.Connect`).
-- Выполняет последовательные SQL-миграции (`internal/db.Migrate`).
+- При доступном PostgreSQL пытается применить последовательные SQL-миграции (`internal/db.Migrate`). Ошибка подключения или миграций логируется, после чего API продолжает запуск.
 - Инициализирует репозитории, почтовый клиент (`internal/mailer`), S3-хранилище (`internal/storage`) и Web Push сервис (`internal/services/push`).
 - Настраивает Gin роутер, пайплайн middleware, регистрирует маршруты.
 - Обрабатывает сигналы операционной системы (`SIGINT`, `SIGTERM`) для graceful shutdown с таймаутом 10 секунд.
@@ -177,7 +177,7 @@ internal/repository/     internal/services/push/   internal/storage/
 - **Frontend:** Статический SPA-бандл (`frontend/dist`), собираемый с помощью Vite, обслуживаемый веб-сервером (Nginx или Caddy) с gzip/brotli сжатием и кешированием статики через Service Worker.
 - **Backend:** Единый скомпилированный бинарный файл Go (`moodila`), запускаемый как systemd-сервис или через легковесный Docker-контейнер на базе `alpine:3.21`.
 - **Reverse Proxy:** Nginx или Caddy проксирует запросы к Go API (порт `8080`), обеспечивает TLS-терминацию и передает заголовки `X-Forwarded-Proto`, `Host`, `X-Real-IP`.
-- **CI/CD:** GitHub Actions (`.github/workflows/go.yml`) компилирует Go-бинарник и фронтенд, передает артефакты по SSH/SCP в `/opt/moodila/incoming/` и инициирует выполнение сценария `/opt/moodila/deploy.sh`.
+- **CI/CD.** GitHub Actions при push в `main` запускает тесты фронтенда и бэкенда и собирает артефакты. После успешных проверок он передаёт их по SCP в `/opt/moodila/incoming/` и запускает серверный скрипт `/opt/moodila/deploy.sh`.
 
 ## 6. Актуальные границы реализации
 

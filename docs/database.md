@@ -65,13 +65,14 @@
 - **`announcement_user_state`:** Состояния взаимодействия пользователя. Составной PK `(announcement_id, user_id)`. Поля: `dismissed_at` (пользователь закрыл прерывающий UI) и `read_at` (пользователь прочитал в инбоксе).
 
 ### 2.7. Служебные таблицы
-- **`notification_settings`:** Персональные настройки пушей (`notify_reactions`, `notify_comments`, `notify_friend_requests`, `notify_new_posts`, `locale`).
+- **`notification_settings`:** Персональные настройки пушей (`notify_reactions`, `notify_comments`, `notify_friend_requests`, `notify_new_posts`, `locale`) и напоминаний о дневнике (`notify_mood_reminders`, `time_zone`, `last_mood_reminder_date`).
 - **`push_subscriptions`:** Подписки браузеров на Web Push (`endpoint` UNIQUE, `p256dh`, `auth`, `locale`).
 - **`password_reset_tokens`** и **`account_deletion_tokens`:** Одноразовые токены с SHA-256 хешами и сроком жизни.
 - **`email_verification_tokens`:** SHA-256 хеши токенов подтверждения email, срок жизни, `used_at`; миграция `0022`.
 - **`user_blocks`:** направленная пара `(blocker_id, blocked_id)`, запрет блокировки себя; миграция `0022`.
 - **`content_reports`:** жалобы на `entry`, `comment`, `user`, причина, детали и статус `pending` / `reviewed` / `dismissed`; миграция `0022`.
 - **`friend_invites`:** одноразовые инвайт-ссылки в друзья (`owner_id`, `token_hash`, `token_ciphertext`, `expires_at`, `revoked_at`, `used_at`, `used_by_user_id`, `used_friendship_id`, `redeem_key`); миграция `0028`.
+- **`entry_save_counts`:** Накопительные счётчики операций сохранения через быстрый ввод и полную форму (`source`, `count`), миграция `0029`.
 - **`schema_migrations`:** Таблица истории миграций (`version TEXT PRIMARY KEY`, `applied_at`).
 
 ---
@@ -166,8 +167,8 @@ LIMIT 1;
 
 ## 5. Система миграций (`backend/migrations/`)
 
-- Миграции хранятся в виде чистых SQL-файлов с 4-значным префиксом (`0001_create_users.sql` ... `0025_user_search_indexes.sql`).
+- Миграции хранятся в виде чистых SQL-файлов с 4-значным префиксом (начиная с `0001_create_users.sql`).
 - Все миграции встроены в бинарный файл через `embed.FS` (`backend/migrations/migrations.go`).
 - При старте API функция `db.Migrate` считывает директорию в лексикографическом порядке. Отдельной CLI `cmd/migrate` в текущих исходниках нет.
 - Каждая новая миграция выполняется в **отдельной транзакции** вместе с записью в таблицу `schema_migrations`.
-- **Правило внесения изменений:** Никогда не редактируйте примененные миграции с 0001 по 0025. Любые изменения схемы выполняются исключительно созданием нового файла с очередным порядковым номером (например, `0026_...sql`; перед созданием проверьте последний номер).
+- **Правило внесения изменений.** Сохраняйте применённые миграции. Для изменений схемы создавайте новый SQL-файл со следующим свободным номером в каталоге.

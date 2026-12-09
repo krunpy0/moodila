@@ -7,12 +7,12 @@ Modern, mobile-first Progressive Web App (PWA) client for **Moodila**. Built wit
 ## Highlights
 
 - **Mobile-First Experience:** Tailored for smartphones with safe-area inset handling (`pt-safe-top`, `pb-safe-bottom` for iOS notch, Dynamic Island, and home indicator).
-- **Progressive Web App (PWA):** Installable on iOS, Android, and Desktop via `vite-plugin-pwa` with offline caching through Workbox and Service Worker push handling.
+- **Progressive Web App (PWA):** Installable on iOS, Android, and desktop via `vite-plugin-pwa`. Workbox caches app assets. Offline saves use an account-scoped queue, and authenticated API responses are excluded from Service Worker caching.
 - **Fast 1-Click Logging:** Quick mood selection directly from the home screen.
 - **Adaptive Aesthetics:** 14 color themes across 7 families (Classic, Forest, Ocean, Lavender, Terracotta, Aurora, Cherry blossom / Sakura) in Light and Dark modes, plus seasonal dynamic themes (e.g. Halloween).
 - **Internationalization:** Full English (`en`) and Russian (`ru`) localization.
 - **Tactile Feedback:** Haptic feedback using Web Vibration API on mobile devices with smart detection (automatically hidden on desktop).
-- **Fast Linting:** Powered by Oxlint for near-instant linting in development and CI.
+- **Linting:** Run Oxlint locally with `npm run lint`. The deployment workflow runs tests and the build.
 
 ---
 
@@ -20,13 +20,13 @@ Modern, mobile-first Progressive Web App (PWA) client for **Moodila**. Built wit
 
 | Technology | Role |
 |---|---|
-| **React 19** (`19.2.7`) | UI library and components |
+| **React 19** | UI library and components |
 | **Vite 8** (`8.1.5`) | Bundler and rapid development server |
 | **React Router DOM 7** (`7.18.1`) | Client-side routing with lazy-loaded views |
 | **TanStack React Query v5** (`5.101.4`) | Server state caching, background refetching, and pagination |
 | **Tailwind CSS 3** (`3.4.19`) | Utility-first styling with dynamic CSS variables for theming |
 | **vite-plugin-pwa** (`1.3.0`) | Service worker generation and manifest management |
-| **Oxlint** (`1.71.0`) | High-speed JavaScript/JSX static analysis |
+| **Oxlint** | JavaScript/JSX static analysis |
 
 ---
 
@@ -41,7 +41,7 @@ frontend/
 │   ├── context/         # React Contexts (Auth, Theme, Language, Notifications)
 │   ├── hooks/           # Custom utility hooks (haptics, media queries, keyboard shortcuts)
 │   ├── pages/           # Route views (Home, Feed, Calendar, Stats, Profile, Admin)
-│   ├── translations/    # Localization dictionaries (en.js, ru.js)
+│   ├── i18n/            # Localization dictionaries (en.js, ru.js)
 │   ├── utils/           # Helper functions (dates, seasonal logic, crop)
 │   ├── App.jsx          # Root application layout and route declarations
 │   └── main.jsx         # Vite entrypoint with Providers setup
@@ -53,6 +53,8 @@ frontend/
 ## Getting Started
 
 ### 1. Install Dependencies
+
+Use Node.js 22.12 or later.
 
 ```bash
 cd frontend

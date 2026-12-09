@@ -4,7 +4,7 @@ Answer concisely
 
 Краткий контекстный гайд для AI-агентов и разработчиков. Содержит ключевые правила работы с кодовой базой, карту системы, ограничения и указатели на подробную документацию.
 
-Сверено с кодом: **9 ноября 2026 года**. Сначала проверяйте `git status --short`: не перезаписывайте чужие изменения.
+Сначала проверяйте `git status --short`, чтобы не перезаписать чужие изменения.
 
 ---
 
@@ -39,7 +39,7 @@ Answer concisely
 | **API Handlers & Routes**    | `backend/internal/handlers/`, маршруты сконфигурированы в `backend/cmd/api/main.go` |
 | **Business Logic**           | Распределена между `backend/internal/handlers/` и `backend/internal/repository/`    |
 | **Repository & SQL Queries** | `backend/internal/repository/` (чистый SQL, никакого ORM)                           |
-| **Migrations & DB Schema**   | `backend/migrations/` (файлы `0001_...sql` – `0025_...sql`, `migrations.go`)        |
+| **Migrations & DB Schema**   | `backend/migrations/` (нумерованные SQL-файлы, начиная с `0001`, и `migrations.go`) |
 | **Domain Models**            | `backend/internal/models/`                                                          |
 | **Middleware (Auth, CSRF)**  | `backend/internal/middleware/`                                                      |
 | **Tests**                    | Unit/Integration в `backend/internal/**_test.go`; нагрузочные в `loadtest/`         |
@@ -76,8 +76,8 @@ Answer concisely
 - **Сохранение производительности ленты (Feed):**
   Лента построена на `WITH authors AS ... CROSS JOIN LATERAL (...)` и Keyset Cursor `(date, created_at, id)`. Никогда не заменяйте этот запрос на наивный плоский `JOIN entries` и не используйте `OFFSET`.
 - **Правила изменения Database Schema:**
-  - Никогда не изменяйте задним числом уже примененные миграции `0001`–`0025`.
-  - Любые изменения структуры БД оформляются строго новым файлом (например, `0026_name.sql`; сначала проверьте последний номер в каталоге).
+  - Никогда не изменяйте задним числом уже применённые миграции.
+  - Любые изменения структуры БД оформляйте новым SQL-файлом со следующим номером в каталоге.
   - Миграции должны быть идемпотентными (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`) и выполняться в транзакции.
 - **Каноническое правило приватности (Friend Visibility):**
   Запись видна зрителю только если:
@@ -117,19 +117,21 @@ Answer concisely
    ```
 
    Модульные тесты не требуют БД, но полный `go test ./...` включает интеграционные проверки:
-   - `internal/db/schema_test.go` читает `DATABASE_URL` через `config.Load()` (включая локальный `.env`), требует доступную БД с историей миграций.
+   - `internal/db/schema_test.go` читает `DATABASE_URL` через `config.Load()` (включая локальный `.env`). Тест пропускается без URL и требует доступную БД с историей миграций, если URL задан.
    - `internal/handlers/hidden_test.go` использует ту же настройку, применяет миграции, создаёт и удаляет тестовые аккаунты; при недоступной БД пропускается.
    - `internal/repository/entries_search_test.go` использует `SEARCH_TEST_DATABASE_URL` и ожидает актуальную схему.
    - `internal/repository/support_preference_test.go` использует `TEST_DATABASE_URL` и применяет миграции.
    - `internal/handlers/performance_test.go` использует `TEST_DATABASE_URL` с уже применёнными миграциями и проверяет число SQL-запросов статистики, формат ленты и поиск пользователей.
-     Используйте отдельную тестовую БД. Не запускайте интеграционные тесты на production. Если БД недоступна, отдельно выполните `go test ./... -skip 'TestCheckSchema|TestHiddenEntriesE2E|TestEntrySearchDatabase|TestSupportPreferenceIntegration|TestPerformanceIntegration'` и явно сообщите о пропущенных проверках.
+   - Интеграционные тесты инвайтов, напоминаний и удаления аккаунта также используют `TEST_DATABASE_URL`.
+
+   Используйте отдельную тестовую БД. Не запускайте интеграционные тесты на production. Без тестовой БД запустите `go test ./...` в окружении без этих URL и без локального `.env` с `DATABASE_URL`. Укажите, что проверки с PostgreSQL были пропущены.
 
 5. **Тесты frontend (Node.js, без Vitest):**
    ```bash
    cd frontend && node --test src/utils/*.test.js src/landing-preview/*.test.js
    ```
 
-Для изменений только документации проверьте ссылки, пути и `git diff --check`. Не выдавайте наличие тестов или старые отчёты за результат текущего запуска. Workflow деплоя сейчас не выполняет lint и тесты.
+Для изменений только документации проверьте ссылки, пути и `git diff --check`. Workflow деплоя запускает тесты фронтенда и бэкенда перед доставкой артефактов, а линт выполняется отдельно. Тесты, которым нужен настроенный PostgreSQL, могут пропускаться.
 
 ---
 

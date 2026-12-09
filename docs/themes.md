@@ -1,7 +1,5 @@
 # Темы оформления и сезонность
 
-Сверено с кодом 9 ноября 2026 года.
-
 ## Реестр и хранение
 
 - `frontend/src/utils/themes.js`: `THEME_FAMILIES`, `THEMES`, метаданные и цвета превью.
@@ -25,7 +23,7 @@
 
 `IsSeasonalThemeActive` поддерживает переход через границу года. Используется время сервера; `X-Mock-Date` позволяет подменить дату запроса. Непустой `SEASONAL_THEMES_OVERRIDE` заменяет активные темы списком ID через запятую. Пустое значение возвращает обычный календарь, а не выключает сезоны.
 
-Клиент кеширует доступность в `moodshare_active_seasonal_themes`. Если сезон завершился, выбранная сезонная тема заменяется базовым `light` или `dark` того же режима. Не дублируйте календарные даты во фронтенде.
+Клиент кеширует доступность в `moodshare_active_seasonal_themes`. В начале сезона он один раз применяет доступную сезонную тему, сохраняя светлый или тёмный режим, и запоминает применение в `moodshare_auto_applied_seasons`. По завершении сезона выбранная сезонная тема заменяется базовой темой того же режима. Календарные даты определяет сервер.
 
 ## Изменение и добавление темы
 
@@ -34,4 +32,4 @@
 3. Декор подключается через `HalloweenDecorations`, `NewYearDecorations`, `SakuraDecorations`. Учитывайте `prefers-reduced-motion`, доступность и отсутствие перехвата нажатий.
 4. Проверьте оба режима, читаемость настроений, сохранение выбора, завершение сезона и синхронизацию превью лендинга (`LandingAppPreview.jsx`, `src/landing-preview/`).
 
-Проверки: `go test ./internal/handlers -run 'Seasonal|Halloween|NewYear|Features'` из backend; `node --test src/utils/*Theme*.test.js` из frontend; lint и build по [AGENTS.md](../AGENTS.MD).
+Проверки: `go test ./internal/handlers -run 'Seasonal|Halloween|NewYear|Features'` из backend; `node --test src/utils/*Theme*.test.js` из frontend; lint и build по [AGENTS.md](../AGENTS.md).

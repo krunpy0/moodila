@@ -47,10 +47,10 @@ Unlike typical social media, Moodila has no algorithmic feeds, no follower count
 
 ### Thoughtful Privacy & Control
 
-- **Private by Default:** You decide who sees every entry.
+- **Sharing with Friends:** New entries can be seen by accepted friends unless you hide the entry or restrict visibility for individual friends.
 - **Two-Tier Privacy:** Set default visibility per friend, or override visibility on specific days.
 - **New Friend Protection:** Historical entries with custom privacy rules stay hidden when accepting new friend requests.
-- **Data Ownership:** Your entries, photos, and voice notes stay on your own server and database.
+- **Self-Hosted Data:** Entries are stored in your configured PostgreSQL database and attachments in S3-compatible storage. Database backups can be sent to Google Drive.
 
 <p align="center">
   <img src="docs/screenshots/friends-privacy.png" width="48%" alt="Friends List" />
@@ -60,7 +60,7 @@ Unlike typical social media, Moodila has no algorithmic feeds, no follower count
 ### Design & Experience
 
 - **14 Expressive Themes:** 7 color palettes (Classic, Forest, Ocean, Lavender, Terracotta, Aurora, and Sakura) in both Light and Dark modes, plus seasonal dynamic themes.
-- **Installable PWA:** Works on iOS, Android, and Desktop as an installable app with offline caching and safe-area support.
+- **Installable PWA:** Works on iOS, Android, and desktop with cached app assets, an offline entry queue scoped to the signed-in account, and safe-area support.
 - **Bilingual:** Full English and Russian localization.
 
 <p align="center">
@@ -73,7 +73,7 @@ Unlike typical social media, Moodila has no algorithmic feeds, no follower count
 
 ## 🛠️ Architecture & Tech Stack
 
-Moodila is built to be fast, reliable, and lightweight, running smoothly even on a minimal VPS (1 vCPU / 1 GB RAM):
+Moodila targets a small VPS (1 vCPU / 1 GB RAM). Capacity depends on workload and deployment.
 
 | Layer            | Technologies                      | Highlights                                                                               |
 | ---------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -91,7 +91,7 @@ Moodila is built to be fast, reliable, and lightweight, running smoothly even on
 ### Prerequisites
 
 - [Go 1.25+](https://go.dev/)
-- [Node.js 20+](https://nodejs.org/) and `npm`
+- [Node.js 22.12+](https://nodejs.org/) and `npm` (CI uses Node.js 22)
 - [PostgreSQL 15+](https://www.postgresql.org/) (local installation or Docker)
 
 ---
@@ -128,13 +128,13 @@ This starts a local PostgreSQL instance on `localhost:5432` with user `postgres`
    DATABASE_URL=postgresql://postgres:postgres@localhost:5432/moodila
    ```
 
-   _(For local plain HTTP development, `COOKIE_SECURE=false` is already recommended)._
+   Set `JWT_SECRET` to a random secret of at least 32 bytes. You can generate one with `openssl rand -hex 32`. For local plain HTTP, set `COOKIE_SECURE=false`.
 
 4. Run the API:
    ```bash
    go run ./cmd/api
    ```
-   Database migrations (`backend/migrations/`) are applied automatically on startup.
+   The API attempts to apply pending migrations on startup. Check the startup logs for migration errors.
 
 ---
 
