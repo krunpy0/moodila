@@ -685,10 +685,6 @@ export default function Profile() {
                       </span>
                     </button>
                   </div>
-
-                  <p className="mt-sm border-t border-surface-container-low pt-sm text-body-sm text-on-surface-variant">
-                    {t("profile.entrySavePrivacy")}
-                  </p>
                 </div>
 
                 {/* Category 3: Account / Danger Zone */}
