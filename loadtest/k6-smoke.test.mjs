@@ -37,7 +37,12 @@ test('real k6 verifies sessions, contracts, warmup, drain and the native Windows
       case '/notifications/unread-count': return send({ unread_count: 2 });
       case '/notifications': return send([]);
       case '/announcements/inbox': return send([]);
-      case '/entries/search': return send({ entries: [] });
+      case '/entries/search': {
+        for (const m of url.searchParams.getAll('mood')) {
+          if (!/^[1-5]$/.test(m)) { res.statusCode = 400; return send({ error: 'invalid mood' }); }
+        }
+        return send({ entries: [] });
+      }
       case '/stats': return send({ total_entries: 15, mood_series: [] });
       case '/entries': {
         writes++;
