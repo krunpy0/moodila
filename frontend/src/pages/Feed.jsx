@@ -129,6 +129,7 @@ export default function Feed() {
   }, [targetEntryId, entries, location.key]);
 
   const markReadMutation = useMarkNotificationsAsReadMutation();
+  const markReadMutate = markReadMutation.mutate;
   const viewedEntryIdsRef = useRef(new Set());
   const pendingEntryIdsRef = useRef(new Set());
 
@@ -143,7 +144,7 @@ export default function Feed() {
       const toSend = Array.from(pendingEntryIdsRef.current).slice(0, 100);
       toSend.forEach((id) => pendingEntryIdsRef.current.delete(id));
 
-      markReadMutation.mutate({ entry_ids: toSend });
+      markReadMutate({ entry_ids: toSend });
     };
 
     const intervalId = setInterval(flushBatch, 2000);
@@ -178,7 +179,7 @@ export default function Feed() {
       if (observer) observer.disconnect();
       flushBatch();
     };
-  }, [entries, markReadMutation]);
+  }, [entries, markReadMutate]);
 
   const fetchNextPage = feedQuery.fetchNextPage;
   const hasNextPage = feedQuery.hasNextPage;

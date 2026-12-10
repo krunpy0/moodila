@@ -1,7 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { syncOfflineEntriesWithBackend } from '../api/entries'
-import { useSessionQuery } from '../api/queries'
 import { notifySuccess, notifyInfo } from './Notifications'
 import { useLanguage } from '../context/LanguageContext'
 
@@ -10,10 +7,6 @@ export default function PWAInstallPrompt() {
   const [showInstallBanner, setShowInstallBanner] = useState(false)
   const [showIOSBanner, setShowIOSBanner] = useState(false)
   const [isOffline, setIsOffline] = useState(!navigator.onLine)
-  const [syncStatus, setSyncStatus] = useState(null)
-  const queryClient = useQueryClient()
-  const { data: session } = useSessionQuery(true)
-  const currentUserId = session?.user_id
   const { t } = useLanguage()
 
   useEffect(() => {
@@ -54,35 +47,12 @@ export default function PWAInstallPrompt() {
       notifyInfo('Offline mode')
     }
 
-    const handleOnline = async () => {
+    const handleOnline = () => {
       setIsOffline(false)
-      if (!currentUserId) return
-
-      try {
-        const result = await syncOfflineEntriesWithBackend(currentUserId)
-        if (result.synced > 0) {
-          setSyncStatus(`Synced entries: ${result.synced}`)
-          notifySuccess(`Synced ${result.synced} offline entry(ies)!`)
-          queryClient.invalidateQueries()
-          setTimeout(() => setSyncStatus(null), 5000)
-        }
-      } catch (err) {
-        console.error('Offline sync error:', err)
-      }
     }
 
     window.addEventListener('offline', handleOffline)
     window.addEventListener('online', handleOnline)
-
-    // Initial sync check on mount
-    if (navigator.onLine && currentUserId) {
-      syncOfflineEntriesWithBackend(currentUserId).then((result) => {
-        if (result?.synced > 0) {
-          notifySuccess(`Synced ${result.synced} offline entry(ies)!`)
-          queryClient.invalidateQueries()
-        }
-      })
-    }
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
@@ -90,7 +60,7 @@ export default function PWAInstallPrompt() {
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('online', handleOnline)
     }
-  }, [queryClient, currentUserId])
+  }, [])
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return
@@ -119,14 +89,6 @@ export default function PWAInstallPrompt() {
         <div className="fixed top-safe-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-tertiary-container/95 text-on-tertiary-container text-xs font-medium rounded-full cloud-shadow flex items-center gap-2 border border-tertiary/20 backdrop-blur-md transition-all animate-pulse">
           <span className="material-symbols-outlined text-base">wifi_off</span>
           <span>Offline mode</span>
-        </div>
-      )}
-
-      {/* Sync Success Banner */}
-      {syncStatus && (
-        <div className="fixed top-safe-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-secondary-container/95 text-on-secondary-container text-xs font-medium rounded-full cloud-shadow flex items-center gap-2 border border-secondary/20 backdrop-blur-md transition-all">
-          <span className="material-symbols-outlined text-base">cloud_done</span>
-          <span>{syncStatus}</span>
         </div>
       )}
 

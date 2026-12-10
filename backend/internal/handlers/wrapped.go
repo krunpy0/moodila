@@ -71,7 +71,7 @@ func wrappedRequestTime(c *gin.Context, loc *time.Location, allowMockDate bool) 
 		if date, err := time.ParseInLocation(time.DateOnly, c.GetHeader("X-Mock-Date"), loc); err == nil {
 			return date
 		}
-		return ParseRequestTime(c).In(loc)
+		return ParseRequestTime(c, true).In(loc)
 	}
 	return time.Now().In(loc)
 }

@@ -96,7 +96,7 @@ func TestIsHalloweenSeasonAvailable(t *testing.T) {
 func TestAppFeaturesHTTPHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	handler := AppFeatures{}
+	handler := AppFeatures{AllowMockDate: true}
 	router.GET("/app/features", handler.Get)
 
 	t.Run("Returns Halloween and active themes when header mock date is in October", func(t *testing.T) {
@@ -225,6 +225,28 @@ func TestAppFeaturesHTTPHandler(t *testing.T) {
 			t.Errorf("expected HalloweenEnabled=false on Nov 6, got true")
 		}
 	})
+}
+
+func TestAppFeaturesIgnoresMockDateWhenDisabled(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.GET("/app/features", AppFeatures{AllowMockDate: false}.Get)
+
+	req, _ := http.NewRequest(http.MethodGet, "/app/features", nil)
+	req.Header.Set("X-Mock-Date", "2020-10-31T20:00:00Z")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w.Code)
+	}
+	var resp FeaturesResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.ServerTime.Year() == 2020 {
+		t.Fatalf("expected X-Mock-Date to be ignored when AllowMockDate is false, got ServerTime=%v", resp.ServerTime)
+	}
 }
 
 func TestSeasonalThemeWindows(t *testing.T) {

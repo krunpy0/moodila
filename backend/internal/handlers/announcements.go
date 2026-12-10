@@ -9,6 +9,7 @@ import (
 
 	"moodshare/internal/models"
 	"moodshare/internal/repository"
+	"moodshare/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,7 @@ import (
 
 type Announcements struct {
 	Announcements repository.Announcements
+	Storage       storage.S3
 }
 
 type createAnnouncementInput struct {
@@ -418,6 +420,9 @@ func (h Announcements) GetStatsAdmin(c *gin.Context) {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not fetch announcement stats"})
 		return
+	}
+	for i := range stats.Interactions {
+		stats.Interactions[i].AvatarURL = h.Storage.ResolveAvatarURL(stats.Interactions[i].AvatarURL, stats.Interactions[i].UserID)
 	}
 	c.JSON(http.StatusOK, stats)
 }

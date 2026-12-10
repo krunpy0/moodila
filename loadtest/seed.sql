@@ -3,7 +3,8 @@
 -- Target: 20,000 users (loadtest_0 .. loadtest_19999)
 --         Ring + skewed random extra friendships (up to 200 per user)
 --         Exactly 1,363,740 entries across the last 365 days
---         Reactions, comments, account- & post-level privacy overrides
+--         Reactions, comments, notifications, announcements, privacy overrides
+--         Realistic Cyrillic/English diary texts for search scan fidelity
 --         All indexes and constraints preserved
 --         Finishes with VACUUM ANALYZE for query planner calibration
 -- Password for all bot accounts: Password123!
@@ -26,6 +27,9 @@ DO $$ BEGIN
 END $$;
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 DELETE FROM users;
+DELETE FROM announcements WHERE title LIKE '[loadtest]%';
+DELETE FROM entry_save_counts;
+INSERT INTO entry_save_counts (source, count) VALUES ('quick_mood_log', 0), ('full_form', 0);
 SELECT setseed(0.42);
 
 -- 1. Create 20,000 Users (loadtest_0 .. loadtest_19999)
@@ -135,7 +139,28 @@ SELECT
         WHEN 3 THEN ARRAY['creative', 'music']
         ELSE ARRAY['chill', 'reading']
     END,
-    'Daily diary entry for active user ' || u.bot_idx || ': feeling focused, ongoing progress.',
+    CASE ((u.bot_idx * 31 + d) % 20)
+        WHEN 0 THEN 'Спокойный рабочий день: закрыл важные задачи, работа шла ровно и без суеты.'
+        WHEN 1 THEN 'Тёплый вечер дома с семьёй, приготовили ужин и долго разговаривали.'
+        WHEN 2 THEN 'Хорошая тренировка утром, много энергии и бодрости до самого вечера.'
+        WHEN 3 THEN 'Немного устал от встреч, но работа над проектом наконец сдвинулась с места.'
+        WHEN 4 THEN 'Прогулка в парке после дождя, слушал музыку и никуда не спешил.'
+        WHEN 5 THEN 'Вспоминал недавнее путешествие в горы — хочется снова выбраться в дорогу.'
+        WHEN 6 THEN 'Читал книгу перед сном, день прошёл тихо и предсказуемо.'
+        WHEN 7 THEN 'Сложный созвон днём, работа потребовала полной концентрации и терпения.'
+        WHEN 8 THEN 'Встретились с друзьями в кафе, отлично посмеялись и перезагрузились.'
+        WHEN 9 THEN 'Тёплый солнечный день, удалось выспаться и навести порядок в мыслях.'
+        WHEN 10 THEN 'Фокус на рутине: работа из дома, отчёты и планирование следующей недели.'
+        WHEN 11 THEN 'Вечером рисовал и слушал новый альбом, приятное творческое настроение.'
+        WHEN 12 THEN 'Лёгкая пробежка и контрастный душ помогли снять напряжение.'
+        WHEN 13 THEN 'Домашние дела, уборка и спокойный сериал под пледом.'
+        WHEN 14 THEN 'Много мелких поручений, работа затянулась до позднего вечера.'
+        WHEN 15 THEN 'Quiet morning coffee, steady progress on personal goals and reading.'
+        WHEN 16 THEN 'Долго гулял по городу пешком, замёрз, но голова стала светлее.'
+        WHEN 17 THEN 'Разбирал старые заметки и фотографии, тёплый прилив ностальгии.'
+        WHEN 18 THEN 'Не самый простой день по эмоциям, решил пораньше лечь спать.'
+        ELSE 'Productive afternoon session, feeling balanced and grateful for small wins.'
+    END,
     (random() < 0.08), -- 8% globally hidden
     now() - (d || ' days')::INTERVAL
 FROM tmp_load_users u
@@ -158,7 +183,28 @@ SELECT
         WHEN 3 THEN ARRAY['creative', 'music']
         ELSE ARRAY['chill', 'reading']
     END,
-    'Daily diary entry for user ' || u.bot_idx || ': feeling good, regular progress.',
+    CASE ((u.bot_idx * 31 + s) % 20)
+        WHEN 0 THEN 'Обычный будний день: работа, список дел и вечерний отдых дома.'
+        WHEN 1 THEN 'Тёплый семейный выходной, никуда не торопились весь день.'
+        WHEN 2 THEN 'Сходил в зал после перерыва, приятная усталость в мышцах.'
+        WHEN 3 THEN 'Плотный график, работа забрала почти всё внимание сегодня.'
+        WHEN 4 THEN 'Тихий вечер с книгой и чаем, отключил уведомления на телефоне.'
+        WHEN 5 THEN 'Планировали короткое путешествие на выходные и смотрели маршруты.'
+        WHEN 6 THEN 'Немного сонный день из-за пасмурной погоды, хотелось тишины.'
+        WHEN 7 THEN 'Удалось спокойно доделать хвосты, работа больше не давит.'
+        WHEN 8 THEN 'Душевная встреча со старыми друзьями, зарядился хорошим настроением.'
+        WHEN 9 THEN 'Тёплый ветер вечером, прошёлся пешком вместо автобуса.'
+        WHEN 10 THEN 'Рабочие задачи закрылись быстрее обычного, освободил вечер.'
+        WHEN 11 THEN 'Слушал подкаст на прогулке и записал пару хороших идей.'
+        WHEN 12 THEN 'Утренняя зарядка и лёгкий завтрак задали правильный ритм.'
+        WHEN 13 THEN 'Домашний уют, готовил пасту и смотрел старое кино.'
+        WHEN 14 THEN 'Небольшой аврал днём, но работа в команде выручила.'
+        WHEN 15 THEN 'Calm day offline, catching up on rest and journal notes.'
+        WHEN 16 THEN 'Прогулка у воды помогла переключиться после долгой недели.'
+        WHEN 17 THEN 'Пересматривал архивные фото, тёплый вечер воспоминаний.'
+        WHEN 18 THEN 'Настроение скакало, решил не перегружать себя лишними планами.'
+        ELSE 'Steady day with good focus and a relaxing walk before sleep.'
+    END,
     (random() < 0.08), -- 8% globally hidden
     now() - ((s * 24 + (u.bot_idx % 23)) || ' days')::INTERVAL
 FROM tmp_load_users u
@@ -244,13 +290,83 @@ WHERE e.is_hidden = false
   AND random() < 0.08
 LIMIT 25000;
 
+-- 8. Notifications (~330,000 rows: reactions, comments, and friend posts; ~20% unread)
+INSERT INTO notifications (id, user_id, actor_id, type, entity_id, content, is_read, created_at)
+SELECT
+    gen_random_uuid(),
+    e.user_id,
+    l.user_id,
+    'like',
+    e.id,
+    l.reaction,
+    (random() < 0.80),
+    l.created_at
+FROM likes l
+JOIN entries e ON e.id = l.entry_id
+WHERE e.user_id <> l.user_id
+ON CONFLICT (user_id, actor_id, entity_id) WHERE type = 'like' DO NOTHING;
+
+INSERT INTO notifications (id, user_id, actor_id, type, entity_id, content, is_read, created_at)
+SELECT
+    gen_random_uuid(),
+    e.user_id,
+    c.user_id,
+    'comment',
+    e.id,
+    c.text,
+    (random() < 0.80),
+    c.created_at
+FROM comments c
+JOIN entries e ON e.id = c.entry_id
+WHERE e.user_id <> c.user_id;
+
+INSERT INTO notifications (id, user_id, actor_id, type, entity_id, content, is_read, created_at)
+SELECT
+    gen_random_uuid(),
+    CASE WHEN f.requester_id = e.user_id THEN f.addressee_id ELSE f.requester_id END,
+    e.user_id,
+    'new_post',
+    e.id,
+    left(e.text, 80),
+    (random() < 0.82),
+    e.created_at + INTERVAL '5 minutes'
+FROM entries e
+JOIN friendships f ON (f.requester_id = e.user_id OR f.addressee_id = e.user_id) AND f.status = 'accepted'
+WHERE e.is_hidden = false
+  AND e.date >= CURRENT_DATE - INTERVAL '30 days'
+  AND random() < 0.08
+LIMIT 250000;
+
+-- 9. Announcements & per-user read/dismiss state for realistic inbox/prompt queries
+WITH inserted_ann AS (
+    INSERT INTO announcements (id, title, body, severity, status, kind, display_type, is_pinned, created_at, published_at, updated_at)
+    VALUES
+        (gen_random_uuid(), '[loadtest] Обновление дневника', 'Добавлены новые фильтры поиска и улучшена лента друзей.', 'info', 'published', 'standard', 'banner', false, now() - INTERVAL '10 days', now() - INTERVAL '10 days', now() - INTERVAL '10 days'),
+        (gen_random_uuid(), '[loadtest] Итоги месяца', 'Проверьте статистику настроения и календарь за прошлый месяц.', 'info', 'published', 'standard', 'feed_only', true, now() - INTERVAL '25 days', now() - INTERVAL '25 days', now() - INTERVAL '25 days')
+    RETURNING id
+)
+INSERT INTO announcement_user_state (announcement_id, user_id, dismissed_at, read_at)
+SELECT
+    a.id,
+    u.id,
+    CASE WHEN u.bot_idx % 2 = 0 THEN now() - INTERVAL '5 days' ELSE NULL END,
+    CASE WHEN u.bot_idx % 3 = 0 THEN now() - INTERVAL '4 days' ELSE NULL END
+FROM inserted_ann a
+CROSS JOIN tmp_load_users u
+WHERE u.bot_idx % 2 = 0 OR u.bot_idx % 3 = 0
+ON CONFLICT (announcement_id, user_id) DO NOTHING;
+
 COMMIT;
 
--- 8. Vacuum Analyze to update PostgreSQL query planner stats and clean up dead tuples
+-- 10. Vacuum Analyze to update PostgreSQL query planner stats and clean up dead tuples
 VACUUM ANALYZE users;
 VACUUM ANALYZE entries;
 VACUUM ANALYZE friendships;
 VACUUM ANALYZE likes;
 VACUUM ANALYZE comments;
+VACUUM ANALYZE notifications;
+VACUUM ANALYZE announcements;
+VACUUM ANALYZE announcement_user_state;
+VACUUM ANALYZE entry_save_counts;
 VACUUM ANALYZE user_friend_visibility;
 VACUUM ANALYZE entry_friend_visibility;

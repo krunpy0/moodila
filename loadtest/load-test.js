@@ -52,7 +52,15 @@ export function setup() {
   return { users: userSample(c.totalUsers, c.ccu, c.seed), fixtureDate: stand?.fixture?.date || new Date().toISOString().slice(0, 10) };
 }
 
-let bot, fixtureDate, csrf = '', refreshAt = 0, first = true, participated = false, ended = false, actionIndex = 0, cursor = '';
+let bot, fixtureDate, userId = '', csrf = '', refreshAt = 0, first = true, participated = false, ended = false, actionIndex = 0;
+let paginationCursor = '', paginationDepth = 0, reactEntryId = '';
+let searchStep = 0, calendarStep = 0, notifStep = 0, writeStep = 0, reactStep = 0;
+const searchQueries = [
+  '/entries/search?q=%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D0%B0',
+  '/entries/search?q=%D0%BF%D1%83%D1%82%D0%B5%D1%88%D0%B5%D1%81%D1%82%D0%B2&mood=4,5',
+  '/entries/search?q=%D1%81%D0%B8%D0%BD%D1%85%D1%80%D0%BE%D1%84%D0%B0%D0%B7%D0%BE%D1%82%D1%80%D0%BE%D0%BD',
+];
+const reactions = ['❤️', '🔥', '👏', '😂', '🎉'];
 const visitedWindows = new Set();
 const elapsed = () => (Date.now() - execution.scenario.startTime) / 1000;
 const json = res => { try { return res.json(); } catch (_) { return null; } };
@@ -71,7 +79,11 @@ function authenticate(refresh = false) {
   const body = json(res);
   const ok = res.status === 200 && typeof body?.csrf_token === 'string' && !!body.csrf_token;
   authOK.add(ok);
-  if (ok) { csrf = body.csrf_token; refreshAt = Date.now() + 10 * 60 * 1000; }
+  if (ok) {
+    csrf = body.csrf_token;
+    if (typeof body?.user?.id === 'string') userId = body.user.id;
+    refreshAt = Date.now() + 10 * 60 * 1000;
+  }
   return ok;
 }
 
@@ -96,46 +108,103 @@ function request(op, method, path, body, validate, track, window) {
   return { ok, body: result };
 }
 
+function rememberFeedTarget(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  const friendItem = userId ? items.find(item => item && typeof item.id === 'string' && item.author?.id !== userId) : null;
+  const chosen = friendItem || items.find(item => item && typeof item.id === 'string');
+  if (chosen) reactEntryId = chosen.id;
+}
+
 function perform(op, track, window) {
   const get = (name, path, validate) => request(name, 'GET', path, null, validate, track, window);
   const page = body => body && Array.isArray(body.items) && (body.next_cursor == null || typeof body.next_cursor === 'string');
-  const month = new Date(Date.now() - (actionIndex % 12) * 30 * 86400000).toISOString().slice(0, 7);
+  const baseMs = Date.parse(`${fixtureDate}T00:00:00Z`);
   switch (op) {
     case 'feed': {
       const res = get(op, '/feed?limit=10&include_self=true', page);
-      if (res.ok) cursor = res.body.next_cursor || '';
+      if (res.ok) {
+        rememberFeedTarget(res.body.items);
+        if (!paginationCursor) {
+          paginationCursor = res.body.next_cursor || '';
+          paginationDepth = 0;
+        }
+      }
       return res.ok;
     }
     case 'pagination': {
-      if (!cursor) {
+      if (!paginationCursor) {
         const firstPage = get('feed', '/feed?limit=10&include_self=true', page);
         if (!firstPage.ok) return false;
+        rememberFeedTarget(firstPage.body.items);
         if (!firstPage.body.next_cursor) return true;
-        cursor = firstPage.body.next_cursor;
+        paginationCursor = firstPage.body.next_cursor;
+        paginationDepth = 0;
       }
-      const res = get(op, `/feed?limit=10&include_self=true&cursor=${encodeURIComponent(cursor)}`, page);
-      if (res.ok) cursor = res.body.next_cursor || '';
+      const res = get(op, `/feed?limit=10&include_self=true&cursor=${encodeURIComponent(paginationCursor)}`, page);
+      if (res.ok) {
+        rememberFeedTarget(res.body.items);
+        paginationDepth++;
+        // Scroll through pages 2..5 before resetting to top of feed.
+        if (paginationDepth < 4 && res.body.next_cursor) {
+          paginationCursor = res.body.next_cursor;
+        } else {
+          paginationCursor = '';
+          paginationDepth = 0;
+        }
+      }
       return res.ok;
     }
     case 'calendar': {
+      const step = calendarStep++;
+      const monthsBack = step % 2 === 0 ? 0 : 1 + (Math.floor(step / 2) % 11);
+      const month = new Date(baseMs - monthsBack * 30 * 86400000).toISOString().slice(0, 7);
       const summary = get(op, `/entries/summary?month=${month}`, body => body && Number.isInteger(body.entry_count));
       const entries = get(op, `/entries/me?month=${month}`, body => Array.isArray(body));
       return summary.ok && entries.ok;
     }
     case 'profile': return get(op, '/users/me', body => body && typeof body.user?.id === 'string').ok;
-    case 'notifications': return get(op, '/notifications/unread-count', body => body && Number.isInteger(body.unread_count)).ok;
-    case 'search': return get(op, '/entries/search?q=diary', body => body && Array.isArray(body.entries)).ok;
+    case 'notifications': {
+      const step = notifStep++;
+      const unread = get(op, '/notifications/unread-count', body => body && Number.isInteger(body.unread_count));
+      const secondaryPath = step % 2 === 0 ? '/notifications?limit=20' : '/announcements/inbox';
+      const secondary = get(op, secondaryPath, body => Array.isArray(body));
+      return unread.ok && secondary.ok;
+    }
+    case 'search': {
+      const path = searchQueries[searchStep++ % searchQueries.length];
+      return get(op, path, body => body && Array.isArray(body.entries)).ok;
+    }
     case 'stats': {
       const summary = get(op, '/stats?scope=summary', body => body && Number.isInteger(body.total_entries));
       const series = get(op, '/stats?scope=series&period=month', body => body && Array.isArray(body.mood_series));
       return summary.ok && series.ok;
     }
+    case 'react': {
+      if (!reactEntryId) {
+        const firstPage = get('feed', '/feed?limit=10&include_self=true', page);
+        if (!firstPage.ok) return false;
+        rememberFeedTarget(firstPage.body.items);
+        if (!reactEntryId) return true;
+      }
+      const reaction = reactions[reactStep++ % reactions.length];
+      return request(op, 'POST', `/feed/${encodeURIComponent(reactEntryId)}/like`, { reaction },
+        body => body && typeof body.entry_id === 'string' && Array.isArray(body.reactions), track, window).ok;
+    }
     case 'write': {
-      // Update a seeded day: repeated steps must not grow entries/notifications.
-      const daysBack = bot % 5 === 0 ? actionIndex % 201 : (actionIndex % 15) * 24 + bot % 23;
-      const date = new Date(Date.parse(`${fixtureDate}T00:00:00Z`) - daysBack * 86400000).toISOString().slice(0, 10);
-      return request(op, 'POST', '/entries', { date, mood: 3, tags: ['work'], text: 'Daily diary entry for loadtest.' },
-        body => body && typeof body.id === 'string' && body.date === date, track, window).ok;
+      // Update a seeded day so repeated steps do not grow entries/new_post rows,
+      // while passing save_source to exercise entry_save_counts hot-row contention.
+      const step = writeStep++;
+      const daysBack = bot % 5 === 0 ? (actionIndex + step) % 201 : ((actionIndex + step) % 15) * 24 + bot % 23;
+      const date = new Date(baseMs - daysBack * 86400000).toISOString().slice(0, 10);
+      const saveSource = step % 2 === 0 ? 'quick_mood_log' : 'full_form';
+      return request(op, 'POST', '/entries', {
+        save_source: saveSource,
+        support_preference: 'listen',
+        date,
+        mood: 1 + (step % 5),
+        tags: ['work'],
+        text: 'Обновлённая запись дневника: работа, тёплый вечер и спокойный ритм дня.',
+      }, body => body && typeof body.id === 'string' && body.date === date, track, window).ok;
     }
   }
   throw new Error(`Unknown action ${op}`);
@@ -148,7 +217,7 @@ export default function (data) {
     fixtureDate = data.fixtureDate;
     if (bot == null) throw new Error('Each VU requires its own seeded account');
     actionIndex = execution.vu.idInTest % actions.length;
-    sleep((execution.vu.idInTest - 1) / c.ccu * c.warmup * 0.5);
+    sleep((execution.vu.idInTest - 1) / c.ccu * c.warmup * 0.6);
     if (authenticate() && elapsed() < c.warmup) ready.add(1);
   }
   const now = elapsed();

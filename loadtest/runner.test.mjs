@@ -43,3 +43,26 @@ exit 0
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 }
+
+test('runner scales warmup automatically for Xeon-throttled API quota at high CCU', { skip: process.platform !== 'win32', timeout: 30000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'moodila-runner-xeon-'));
+  try {
+    const fake = join(dir, 'fake-k6.ps1'), manifest = join(dir, 'stand.json'), output = join(dir, 'results');
+    await writeFile(manifest, JSON.stringify({
+      version: 2,
+      fixture: { users: 20000, entries: 1363740, notifications: 330000 },
+      requestedLimits: { vcpu: 1, cpuFactor: 0.45, apiEffectiveCpus: 0.18 },
+    }));
+    await writeFile(fake, `
+$settings = @{}
+for ($i=0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '-e') { $key, $value = $args[++$i] -split '=', 2; $settings[$key] = $value } }
+@{ result = @{ status = 'passed'; warmup = [int]$settings.WARMUP_SECONDS } } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $settings.REPORT_PATH -Encoding UTF8
+exit 0
+`);
+    const command = `& ${quote(resolve('loadtest/run.ps1'))} -Quick -BaseUrl http://example.test:8080 -SeparateGenerator -Steps @(50,200) -StandManifest ${quote(manifest)} -K6 ${quote(fake)} -OutputDir ${quote(output)}`;
+    await execute('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command]);
+    const report = JSON.parse((await readFile(join(output, 'capacity.json'), 'utf8')).replace(/^\uFEFF/, ''));
+    assert.equal(report.runs[0].result.warmup, 28);
+    assert.equal(report.runs[1].result.warmup, 112);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

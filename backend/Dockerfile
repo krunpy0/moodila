@@ -10,7 +10,8 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-w -s" -o /moodila-api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-w -s" -o /moodila-api ./cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-w -s" -o /moodila-wanproxy ./cmd/wanproxy
 
 FROM alpine:3.21
 
@@ -21,6 +22,7 @@ RUN apk add --no-cache ca-certificates tzdata postgresql-client
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 COPY --from=builder /moodila-api /app/moodila-api
+COPY --from=builder /moodila-wanproxy /app/moodila-wanproxy
 
 USER appuser
 

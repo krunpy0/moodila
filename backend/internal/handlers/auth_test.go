@@ -249,8 +249,14 @@ func TestAuth_LogoutHandler(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected 200 OK, got %d", w.Code)
 		}
-		if len(w.Result().Cookies()) == 0 {
-			t.Fatal("expected auth cookies to be cleared")
+		cookies := w.Result().Cookies()
+		if len(cookies) != 3 {
+			t.Fatalf("expected exactly 3 cleared auth cookies, got %d", len(cookies))
+		}
+		for _, ck := range cookies {
+			if ck.MaxAge >= 0 {
+				t.Errorf("expected cookie %q to be expired, got MaxAge=%d", ck.Name, ck.MaxAge)
+			}
 		}
 	})
 }

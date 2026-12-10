@@ -19,8 +19,10 @@ import (
 
 	"moodshare/internal/config"
 	"moodshare/internal/mailer"
+	"moodshare/internal/middleware"
 	"moodshare/internal/models"
 	"moodshare/internal/repository"
+	"moodshare/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -33,9 +35,11 @@ var usernamePattern = regexp.MustCompile(`^[a-z0-9_.-]{2,32}$`)
 
 type Auth struct {
 	Users             repository.Users
+	Entries           repository.Entries
 	PasswordReset     repository.PasswordReset
 	AccountDeletion   repository.AccountDeletion
 	EmailVerification repository.EmailVerification
+	Storage           storage.S3
 	Mailer            mailer.Mailer
 	Config            config.Config
 	JWTSecret         string
@@ -116,7 +120,11 @@ func (h Auth) Register(c *gin.Context) {
 		return
 	}
 
-	go h.sendVerificationEmail(context.Background(), user)
+	go func(u models.User) {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		h.sendVerificationEmail(ctx, u)
+	}(user)
 
 	h.respondWithCookies(c, http.StatusCreated, user.ID, user)
 }
@@ -153,7 +161,7 @@ func (h Auth) Session(c *gin.Context) {
 	if csrfToken != "" {
 		c.Header("X-CSRF-Token", csrfToken)
 	}
-	now := ParseRequestTime(c)
+	now := ParseRequestTime(c, h.Config.AppEnv == "development")
 	activeThemes := GetActiveSeasonalThemeIDs(now)
 	c.JSON(http.StatusOK, gin.H{
 		"user_id":                c.GetString("userID"),
@@ -276,12 +284,7 @@ func (h Auth) isLogoutCSRFValid(c *gin.Context, accessCookie string) bool {
 	return false
 }
 
-type CustomClaims struct {
-	jwt.RegisteredClaims
-	TokenType    string `json:"type,omitempty"`
-	CSRF         string `json:"csrf,omitempty"`
-	TokenVersion int    `json:"token_version,omitempty"`
-}
+type CustomClaims = middleware.CustomClaims
 
 func (h Auth) getUserIDFromContextOrCookies(c *gin.Context) string {
 	if uid := c.GetString("userID"); uid != "" {
@@ -443,31 +446,27 @@ func (h Auth) setAuthCookies(c *gin.Context, userID string, tokenVersion int) (s
 
 func (h Auth) clearAuthCookies(c *gin.Context) {
 	past := time.Unix(0, 0)
-	cookieNames := []string{"access_token", "refresh_token", "csrf_token", "token"}
+	secure := h.getCookieSecure(c)
+	sameSite := getCookieSameSiteMode(h.Config.CookieSameSite, secure)
+	cookieNames := []string{"access_token", "refresh_token", "csrf_token"}
 	domains := []string{h.Config.CookieDomain}
 	if h.Config.CookieDomain != "" {
 		domains = append(domains, "")
 	}
-	secOptions := []bool{true, false}
-	sameSiteOptions := []http.SameSite{http.SameSiteNoneMode, http.SameSiteLaxMode, http.SameSiteDefaultMode}
 
 	for _, name := range cookieNames {
 		for _, dom := range domains {
-			for _, sec := range secOptions {
-				for _, ss := range sameSiteOptions {
-					http.SetCookie(c.Writer, &http.Cookie{
-						Name:     name,
-						Value:    "",
-						Path:     "/",
-						Domain:   dom,
-						Expires:  past,
-						MaxAge:   -1,
-						Secure:   sec,
-						HttpOnly: name != "csrf_token",
-						SameSite: ss,
-					})
-				}
-			}
+			http.SetCookie(c.Writer, &http.Cookie{
+				Name:     name,
+				Value:    "",
+				Path:     "/",
+				Domain:   dom,
+				Expires:  past,
+				MaxAge:   -1,
+				Secure:   secure,
+				HttpOnly: name != "csrf_token",
+				SameSite: sameSite,
+			})
 		}
 	}
 }
@@ -772,14 +771,23 @@ func (h Auth) DeleteAccountConfirm(c *gin.Context) {
 		return
 	}
 
-	if err := h.Users.DeleteAccount(c.Request.Context(), tok.UserID); err != nil {
+	mediaURLs, err := h.Users.DeleteAccountWithMedia(c.Request.Context(), tok.UserID)
+	if err != nil {
 		log.Printf("[ERROR] deleting account %s: %v", tok.UserID, err)
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not delete account"})
 		return
 	}
 
-	_ = h.AccountDeletion.MarkUsed(c.Request.Context(), tok.ID)
+	h.Entries.InvalidateUserCache(tok.UserID)
+	for _, rawURL := range mediaURLs {
+		if key, err := h.Storage.ExtractObjectKey(rawURL, tok.UserID); err == nil {
+			if err := h.Storage.Delete(c.Request.Context(), key); err != nil {
+				log.Printf("[WARN] Auth.DeleteAccountConfirm failed to delete object %q: %v", key, err)
+			}
+		}
+	}
+
 	_ = h.Mailer.SendAccountDeletedConfirmationEmail(user.Email)
 	h.clearAuthCookies(c)
 

@@ -2,12 +2,14 @@ import ErrorNotice from './components/ErrorNotice'
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSessionQuery } from "./api/queries";
+import { useSessionQuery, queryKeys } from "./api/queries";
+import { syncOfflineEntriesWithBackend } from "./api/entries";
 import { updateNotificationSettings } from "./api/notifications";
 import { useLanguage } from "./context/LanguageContext";
 import { handlePushMessage } from "./utils/feedUpdates";
 import { clearRuntimeEntryCaches, clearUserQueryCache } from "./utils/sessionCleanup";
 import { setSentryUser, clearSentryUser } from "./sentry";
+import { notifySuccess } from "./components/Notifications";
 import AnnouncementQueue from "./components/AnnouncementQueue";
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -19,15 +21,18 @@ function SessionUserSync() {
   const { language } = useLanguage();
   const userID = session?.user_id;
   const previousUserIdRef = useRef(null);
+  const lastSyncedSettingsRef = useRef(null);
 
   useEffect(() => {
     const prevUserID = previousUserIdRef.current;
     if (prevUserID && userID && prevUserID !== userID) {
       clearUserQueryCache(queryClient);
       void clearRuntimeEntryCaches();
+      lastSyncedSettingsRef.current = null;
     } else if (prevUserID && (!userID || error?.status === 401)) {
       clearUserQueryCache(queryClient);
       void clearRuntimeEntryCaches();
+      lastSyncedSettingsRef.current = null;
     }
     previousUserIdRef.current = userID || null;
   }, [userID, error, queryClient]);
@@ -47,13 +52,48 @@ function SessionUserSync() {
     const syncNotificationSettings = () => {
       if (document.visibilityState !== "visible") return;
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      updateNotificationSettings({ locale: language, time_zone: timeZone }).catch(() => {});
+      const key = `${userID}:${language}:${timeZone}`;
+      if (lastSyncedSettingsRef.current === key) return;
+      lastSyncedSettingsRef.current = key;
+      updateNotificationSettings({ locale: language, time_zone: timeZone }).catch(() => {
+        if (lastSyncedSettingsRef.current === key) {
+          lastSyncedSettingsRef.current = null;
+        }
+      });
     };
     syncNotificationSettings();
     document.addEventListener("visibilitychange", syncNotificationSettings);
     return () =>
       document.removeEventListener("visibilitychange", syncNotificationSettings);
   }, [userID, language]);
+
+  useEffect(() => {
+    if (!userID) return;
+    let active = true;
+    const runSync = async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      try {
+        const result = await syncOfflineEntriesWithBackend(userID);
+        if (active && result?.synced > 0) {
+          notifySuccess(`Synced ${result.synced} offline entry(ies)!`);
+          queryClient.invalidateQueries({ queryKey: ["entries", "me"] });
+          queryClient.invalidateQueries({ queryKey: ["entries", "summary"] });
+          queryClient.invalidateQueries({ queryKey: ["stats"] });
+          queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+          queryClient.invalidateQueries({ queryKey: ["feed"] });
+        }
+      } catch (err) {
+        console.error("Offline sync error:", err);
+      }
+    };
+
+    void runSync();
+    window.addEventListener("online", runSync);
+    return () => {
+      active = false;
+      window.removeEventListener("online", runSync);
+    };
+  }, [userID, queryClient]);
   return null;
 }
 
@@ -88,7 +128,6 @@ const FriendProfile = lazy(() => import("./pages/FriendProfile"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Landing = lazy(() => import("./pages/Landing"));
 const RootRoute = lazy(() => import("./pages/RootRoute"));
-const LegalPage = lazy(() => import("./pages/LegalPage"));
 
 function PageFallback() {
   return <SplashScreen />;

@@ -12,7 +12,7 @@ import (
 
 // AppFeatures provides global feature flags and seasonal capabilities.
 type AppFeatures struct {
-	AllowWrappedMockDate bool
+	AllowMockDate bool
 }
 
 // SeasonalThemeStatus describes the availability of a specific seasonal theme.
@@ -126,9 +126,12 @@ func IsHalloweenSeasonAvailable(t time.Time) bool {
 	return slices.Contains(active, "halloween")
 }
 
-// ParseRequestTime parses either normal server time or test X-Mock-Date header.
-func ParseRequestTime(c *gin.Context) time.Time {
+// ParseRequestTime parses either normal server time or test X-Mock-Date header when allowMockDate is true.
+func ParseRequestTime(c *gin.Context, allowMockDate bool) time.Time {
 	now := time.Now()
+	if !allowMockDate {
+		return now
+	}
 	if mockHeader := c.GetHeader("X-Mock-Date"); mockHeader != "" {
 		if parsed, err := time.Parse(time.RFC3339, mockHeader); err == nil {
 			now = parsed
@@ -141,7 +144,7 @@ func ParseRequestTime(c *gin.Context) time.Time {
 
 // Get handles GET /app/features and GET /features.
 func (h AppFeatures) Get(c *gin.Context) {
-	now := ParseRequestTime(c)
+	now := ParseRequestTime(c, h.AllowMockDate)
 	active := GetActiveSeasonalThemeIDs(now)
 	loc, err := wrappedLocation(c)
 	if err != nil {
@@ -154,6 +157,6 @@ func (h AppFeatures) Get(c *gin.Context) {
 		SeasonalThemes:       GetAllSeasonalThemeStatuses(now),
 		HalloweenEnabled:     slices.Contains(active, "halloween"),
 		ServerTime:           now.UTC(),
-		Wrapped:              wrappedFeature(wrappedRequestTime(c, loc, h.AllowWrappedMockDate)),
+		Wrapped:              wrappedFeature(wrappedRequestTime(c, loc, h.AllowMockDate)),
 	})
 }

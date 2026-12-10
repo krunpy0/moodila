@@ -87,17 +87,23 @@ func main() {
 		Enabled:           cfg.EnableAutoBackup,
 	})
 
-	// Connect to Postgres (Supabase). The server still starts if the DB is
-	// unreachable so the rest of the app can be developed/tested; /health
-	// reports the actual DB status.
+	// Connect to Postgres. In production, fail fast on missing/unreachable DB
+	// or migration errors so the server never serves traffic on a broken schema.
+	isProd := strings.EqualFold(cfg.AppEnv, "production")
 	var pool *pgxpool.Pool
 	if cfg.DatabaseURL == "" {
+		if isProd {
+			log.Fatal("DATABASE_URL must be set in production")
+		}
 		log.Println("warning: DATABASE_URL not set — starting without database (set it in backend/.env)")
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		p, err := db.Connect(ctx, cfg.DatabaseURL)
 		cancel()
 		if err != nil {
+			if isProd {
+				log.Fatalf("could not connect to database: %v", err)
+			}
 			log.Printf("warning: could not connect to database: %v", err)
 		} else {
 			pool = p
@@ -106,11 +112,15 @@ func main() {
 
 			mctx, mcancel := context.WithTimeout(context.Background(), 30*time.Second)
 			if err := db.Migrate(mctx, pool, nil); err != nil {
+				mcancel()
+				if isProd {
+					log.Fatalf("migrations failed: %v", err)
+				}
 				log.Printf("warning: migrations failed: %v", err)
 			} else {
+				mcancel()
 				log.Println("migrations up to date")
 			}
-			mcancel()
 		}
 	}
 
@@ -169,15 +179,23 @@ func main() {
 	}
 
 	router.GET("/health", healthLimiter, handlers.Health{Pool: pool}.Get)
-	allowWrappedMockDate := cfg.AppEnv == "development"
-	appFeatures := handlers.AppFeatures{AllowWrappedMockDate: allowWrappedMockDate}
+	allowMockDate := cfg.AppEnv == "development"
+	appFeatures := handlers.AppFeatures{AllowMockDate: allowMockDate}
 	router.GET("/app/features", readLimiter, appFeatures.Get)
 	router.GET("/features", readLimiter, appFeatures.Get)
+	storageS3 := storage.S3{
+		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
+		AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey,
+		SessionToken: cfg.S3SessionToken, PublicBaseURL: cfg.S3PublicBaseURL,
+		ForcePathStyle: cfg.S3ForcePathStyle, IsPrivate: cfg.S3IsPrivate,
+	}
 	auth := handlers.Auth{
 		Users:             repository.Users{Pool: pool},
+		Entries:           repository.Entries{Pool: pool},
 		PasswordReset:     repository.PasswordReset{Pool: pool},
 		AccountDeletion:   repository.AccountDeletion{Pool: pool},
 		EmailVerification: repository.EmailVerification{Pool: pool},
+		Storage:           storageS3,
 		Mailer:            mailClient,
 		Config:            cfg,
 		JWTSecret:         cfg.JWTSecret,
@@ -191,12 +209,6 @@ func main() {
 	router.POST("/auth/account/delete-confirm", deleteConfirmLimiter, auth.DeleteAccountConfirm)
 	router.POST("/auth/logout", mutationLimiter, auth.Logout)
 	router.GET("/auth/session", middleware.Auth(cfg.JWTSecret), readLimiter, auth.Session)
-	storageS3 := storage.S3{
-		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
-		AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey,
-		SessionToken: cfg.S3SessionToken, PublicBaseURL: cfg.S3PublicBaseURL,
-		ForcePathStyle: cfg.S3ForcePathStyle, IsPrivate: cfg.S3IsPrivate,
-	}
 	notificationSettingsRepo := repository.NotificationSettings{Pool: pool}
 	notificationsRepo := repository.Notifications{Pool: pool, PushSender: pushService}
 	entries := handlers.Entries{Entries: repository.Entries{Pool: pool}, Storage: storageS3, Notifications: notificationsRepo}
@@ -204,7 +216,7 @@ func main() {
 	notificationsHandler := handlers.Notifications{Notifications: notificationsRepo, Settings: notificationSettingsRepo, Storage: storageS3}
 	pushNotificationsHandler := handlers.PushNotifications{Repo: pushSubscriptionsRepo, PushService: pushService}
 	announcementsRepo := repository.Announcements{Pool: pool}
-	announcementsHandler := handlers.Announcements{Announcements: announcementsRepo}
+	announcementsHandler := handlers.Announcements{Announcements: announcementsRepo, Storage: storageS3}
 	usersRepo := repository.Users{Pool: pool}
 	inviteTokenSecret := cfg.InviteTokenSecret
 	if strings.TrimSpace(inviteTokenSecret) == "" {
@@ -213,7 +225,7 @@ func main() {
 	friendInvitesRepo := repository.FriendInvites{Pool: pool, TokenSecret: inviteTokenSecret}
 	friends := handlers.Friends{Friends: repository.Friends{Pool: pool}, Entries: repository.Entries{Pool: pool}, Notifications: notificationsRepo, Storage: storageS3}
 	friendInvites := handlers.FriendInvites{Invites: friendInvitesRepo, Notifications: notificationsRepo, Storage: storageS3}
-	users := handlers.Users{Users: usersRepo, Entries: repository.Entries{Pool: pool}, Friends: repository.Friends{Pool: pool}, Storage: storageS3}
+	users := handlers.Users{Users: usersRepo, Entries: repository.Entries{Pool: pool}, Friends: repository.Friends{Pool: pool}, Storage: storageS3, AllowMockDate: allowMockDate}
 	feed := handlers.Feed{Feed: repository.Feed{Pool: pool}, Notifications: notificationsRepo, Storage: storageS3}
 	moderationHandler := handlers.Moderation{
 		Blocks:  repository.Blocks{Pool: pool},
@@ -242,7 +254,7 @@ func main() {
 	authorized.GET("/entries/summary", readLimiter, entries.Summary)
 	authorized.GET("/stats", readLimiter, statsHandler.Get)
 	authorized.GET("/stats/tag", readLimiter, statsHandler.Tag)
-	wrappedHandler := handlers.Wrapped{Entries: statsHandler.Entries, Storage: storageS3, AllowMockDate: allowWrappedMockDate}
+	wrappedHandler := handlers.Wrapped{Entries: statsHandler.Entries, Storage: storageS3, AllowMockDate: allowMockDate}
 	authorized.GET("/stats/wrapped", readLimiter, wrappedHandler.Get)
 	authorized.GET("/users/search", readLimiter, friends.Search)
 	authorized.GET("/users/me", readLimiter, users.Me)

@@ -238,18 +238,20 @@ func (r Notifications) NotifyNewPost(ctx context.Context, authorID string, entry
 		           'ru'
 		       ) AS locale
 		FROM (
-			SELECT CASE 
-				WHEN requester_id = $1 THEN addressee_id 
-				ELSE requester_id 
-			END AS friend_id
+			SELECT addressee_id AS friend_id
 			FROM friendships
-			WHERE status = 'accepted' AND (requester_id = $1 OR addressee_id = $1)
+			WHERE requester_id = $1 AND status = 'accepted'
+			UNION ALL
+			SELECT requester_id AS friend_id
+			FROM friendships
+			WHERE addressee_id = $1 AND status = 'accepted'
 		) friends
 		JOIN users f_user ON f_user.id = friends.friend_id
 		LEFT JOIN entry_friend_visibility efv ON efv.entry_id = $2 AND efv.friend_id = f_user.id
 		LEFT JOIN user_friend_visibility ufv ON ufv.user_id = $1 AND ufv.friend_id = f_user.id
 		LEFT JOIN notification_settings ns ON ns.user_id = f_user.id
-		WHERE COALESCE(efv.is_hidden, ufv.hide_by_default, false) = false
+		WHERE f_user.deleted_at IS NULL
+		  AND COALESCE(efv.is_hidden, ufv.hide_by_default, false) = false
 		  AND COALESCE(ns.notify_new_posts, true) = true
 	`, authorID, entry.ID)
 	if err != nil {

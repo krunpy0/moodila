@@ -20,6 +20,18 @@ import { safeNavigateBack } from '../utils/navigation'
 import { haptics } from '../utils/haptics'
 import { readEntryDraft, writeEntryDraft } from '../utils/entryDraft'
 
+const createEmptyEntryForm = (date, text = '') => ({
+  date,
+  mood: 0,
+  tags: [],
+  text,
+  photo_url: null,
+  audio_url: null,
+  audio_duration: null,
+  is_hidden: false,
+  support_preference: '',
+})
+
 export default function AddEntry() {
   const [params, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -30,7 +42,7 @@ export default function AddEntry() {
   const futureDate = date > getLocalDate()
   const sessionQuery = useSessionQuery(true)
   const userId = sessionQuery.data?.user_id
-  const [form, setForm] = useState({ date, mood: 0, tags: [], text: '', photo_url: null, audio_url: null, audio_duration: null, is_hidden: false, support_preference: '' })
+  const [form, setForm] = useState(() => createEmptyEntryForm(date))
   const [friendOverridesMap, setFriendOverridesMap] = useState({})
   const [isFriendVisibilityOpen, setIsFriendVisibilityOpen] = useState(false)
   const [status, setStatus] = useState('')
@@ -80,6 +92,13 @@ export default function AddEntry() {
     setIsUploadingPhoto(true)
     try {
       const photoURL = await uploadEntryPhoto(file)
+      const persistedPhotoUrl = entryQuery.data?.photo_url || null
+      const prevTempPhoto = form.photo_url
+      if (prevTempPhoto && prevTempPhoto !== persistedPhotoUrl && prevTempPhoto !== photoURL) {
+        deleteStorageObject(prevTempPhoto).catch((err) => {
+          console.warn('Could not delete previous temporary photo from storage:', err)
+        })
+      }
       setForm((current) => ({ ...current, photo_url: photoURL }))
       setStatus(t('addEntry.photoUploaded'))
       notify(t('addEntry.photoUploaded'))
@@ -116,17 +135,17 @@ export default function AddEntry() {
   const audioChunksRef = useRef([])
 
   useEffect(() => {
-    setForm((current) => ({ ...current, support_preference: '' }))
-  }, [date])
-
-  useEffect(() => {
     if (futureDate) {
       setStatus(t('errors.futureEntry'))
-      return
     }
+  }, [futureDate, t])
+
+  useEffect(() => {
+    if (futureDate) return
     if (entryQuery.data) {
       const { mood, tags, text, photo_url: photoURL, audio_url: audioURL, audio_duration: audioDur, is_hidden: isHidden, friend_overrides: overrides } = entryQuery.data
       setForm({ date, mood, tags, text: readEntryDraft(userId, date) ?? text, photo_url: photoURL || null, audio_url: audioURL || null, audio_duration: audioDur || null, is_hidden: Boolean(isHidden), support_preference: entryQuery.data.support_preference || '' })
+      setAudioBlob(null)
       setAudioDuration(audioDur || null)
       const map = {}
       if (Array.isArray(overrides)) {
@@ -137,15 +156,13 @@ export default function AddEntry() {
       setFriendOverridesMap(map)
       setStatus('')
     } else if (!entryLoadFailed && !entryQuery.isLoading) {
-      setForm((prev) => ({
-        ...prev,
-        date,
-        text: readEntryDraft(userId, date) ?? '',
-        support_preference: '',
-      }))
+      setForm(createEmptyEntryForm(date, readEntryDraft(userId, date) ?? ''))
+      setAudioBlob(null)
+      setAudioDuration(null)
       setFriendOverridesMap({})
+      setStatus('')
     }
-  }, [date, userId, futureDate, entryQuery.data, entryLoadFailed, entryQuery.isLoading, t])
+  }, [date, userId, futureDate, entryQuery.data, entryLoadFailed, entryQuery.isLoading])
 
   const friendsList = friendDefaultsQuery.data || []
 
@@ -327,8 +344,11 @@ export default function AddEntry() {
   const removePhoto = async () => {
     haptics.warning()
     const urlToRemove = form.photo_url
+    const persistedPhotoUrl = entryQuery.data?.photo_url || null
     setForm((current) => ({ ...current, photo_url: null }))
-    if (urlToRemove) {
+    // Only delete unsaved temporary uploads immediately; persisted photos are
+    // cleaned up by Entries.Save once the edit is committed.
+    if (urlToRemove && urlToRemove !== persistedPhotoUrl) {
       try {
         await deleteStorageObject(urlToRemove)
       } catch (err) {
@@ -831,7 +851,6 @@ export default function AddEntry() {
           selectedDate={date}
           onSelectDate={(newDate) => {
             setSearchParams({ date: newDate }, { replace: true })
-            setForm((prev) => ({ ...prev, date: newDate }))
           }}
           maxDate={getLocalDate()}
         />

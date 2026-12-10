@@ -172,17 +172,58 @@ func (r Users) VerifyEmail(ctx context.Context, userID string) error {
 }
 
 func (r Users) DeleteAccount(ctx context.Context, userID string) error {
+	_, err := r.DeleteAccountWithMedia(ctx, userID)
+	return err
+}
+
+func (r Users) DeleteAccountWithMedia(ctx context.Context, userID string) ([]string, error) {
 	if r.Pool == nil {
-		return errors.New("database pool unavailable")
+		return nil, errors.New("database pool unavailable")
 	}
 
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return nil, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	// 1. Soft delete and anonymize user record
+	var mediaURLs []string
+
+	// Collect avatar and entry attachments before anonymizing user row
+	var avatarURL *string
+	if err := tx.QueryRow(ctx, `SELECT avatar_url FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).Scan(&avatarURL); err == nil {
+		if avatarURL != nil && *avatarURL != "" {
+			mediaURLs = append(mediaURLs, *avatarURL)
+		}
+	}
+
+	mediaRows, err := tx.Query(ctx, `
+		SELECT photo_url, audio_url
+		FROM entries
+		WHERE user_id = $1 AND (photo_url IS NOT NULL OR audio_url IS NOT NULL)`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("collect user media: %w", err)
+	}
+	for mediaRows.Next() {
+		var photoURL, audioURL *string
+		if err := mediaRows.Scan(&photoURL, &audioURL); err != nil {
+			mediaRows.Close()
+			return nil, fmt.Errorf("scan user media: %w", err)
+		}
+		if photoURL != nil && *photoURL != "" {
+			mediaURLs = append(mediaURLs, *photoURL)
+		}
+		if audioURL != nil && *audioURL != "" {
+			mediaURLs = append(mediaURLs, *audioURL)
+		}
+	}
+	if err := mediaRows.Err(); err != nil {
+		mediaRows.Close()
+		return nil, fmt.Errorf("iterate user media: %w", err)
+	}
+	mediaRows.Close()
+
+	// 1. Soft delete, anonymize user record, and increment token_version to revoke refresh tokens
 	cmd, err := tx.Exec(ctx, `
 		UPDATE users
 		SET email = 'deleted_' || id || '@deleted.local',
@@ -190,70 +231,78 @@ func (r Users) DeleteAccount(ctx context.Context, userID string) error {
 		    display_name = 'Deleted User',
 		    avatar_url = NULL,
 		    password_hash = NULL,
+		    token_version = token_version + 1,
 		    deleted_at = now()
 		WHERE id = $1 AND deleted_at IS NULL`,
 		userID,
 	)
 	if err != nil {
-		return fmt.Errorf("anonymize user: %w", err)
+		return nil, fmt.Errorf("anonymize user: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
-		return errors.New("user not found or already deleted")
+		return nil, errors.New("user not found or already deleted")
 	}
 
-	// 2. Hide all entries belonging to the user
-	if _, err = tx.Exec(ctx, `UPDATE entries SET is_hidden = true WHERE user_id = $1`, userID); err != nil {
-		return fmt.Errorf("hide entries: %w", err)
+	// 2. Hide all entries and clear stored attachment references
+	if _, err = tx.Exec(ctx, `UPDATE entries SET is_hidden = true, photo_url = NULL, audio_url = NULL WHERE user_id = $1`, userID); err != nil {
+		return nil, fmt.Errorf("hide entries: %w", err)
 	}
 
 	// 3. Delete friendships involving the user
 	if _, err = tx.Exec(ctx, `DELETE FROM friendships WHERE requester_id = $1 OR addressee_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete friendships: %w", err)
+		return nil, fmt.Errorf("delete friendships: %w", err)
 	}
 
 	// 4. Delete friend visibility defaults and overrides involving the user
 	if _, err = tx.Exec(ctx, `DELETE FROM user_friend_visibility WHERE user_id = $1 OR friend_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete user_friend_visibility: %w", err)
+		return nil, fmt.Errorf("delete user_friend_visibility: %w", err)
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM entry_friend_visibility WHERE friend_id = $1 OR entry_id IN (SELECT id FROM entries WHERE user_id = $1)`, userID); err != nil {
-		return fmt.Errorf("delete entry_friend_visibility: %w", err)
+		return nil, fmt.Errorf("delete entry_friend_visibility: %w", err)
 	}
 
 	// 5. Delete push subscriptions, notification settings, and announcement state
 	if _, err = tx.Exec(ctx, `DELETE FROM push_subscriptions WHERE user_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete push_subscriptions: %w", err)
+		return nil, fmt.Errorf("delete push_subscriptions: %w", err)
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM notification_settings WHERE user_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete notification_settings: %w", err)
+		return nil, fmt.Errorf("delete notification_settings: %w", err)
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM announcement_user_state WHERE user_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete announcement_user_state: %w", err)
+		return nil, fmt.Errorf("delete announcement_user_state: %w", err)
 	}
 
 	// 6. Delete incoming notifications (where user is recipient)
 	if _, err = tx.Exec(ctx, `DELETE FROM notifications WHERE user_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete incoming notifications: %w", err)
+		return nil, fmt.Errorf("delete incoming notifications: %w", err)
 	}
 
 	// 7. Delete outgoing friend notifications (where user is actor)
 	if _, err = tx.Exec(ctx, `DELETE FROM notifications WHERE actor_id = $1 AND type IN ('friend_request', 'friend_accept')`, userID); err != nil {
-		return fmt.Errorf("delete outgoing friend notifications: %w", err)
+		return nil, fmt.Errorf("delete outgoing friend notifications: %w", err)
 	}
 
-	// 8. Invalidate active password reset tokens
+	// 8. Invalidate active password reset, deletion, and email verification tokens
 	if _, err = tx.Exec(ctx, `UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
-		return fmt.Errorf("invalidate password reset tokens: %w", err)
+		return nil, fmt.Errorf("invalidate password reset tokens: %w", err)
 	}
-
-	// 9. Invalidate active account deletion tokens
 	if _, err = tx.Exec(ctx, `UPDATE account_deletion_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
-		return fmt.Errorf("invalidate deletion tokens: %w", err)
+		return nil, fmt.Errorf("invalidate deletion tokens: %w", err)
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM email_verification_tokens WHERE user_id = $1`, userID); err != nil {
+		return nil, fmt.Errorf("delete email verification tokens: %w", err)
 	}
 
-	// 10. Remove friend invites owned by the deleted user
+	// 9. Remove blocks and friend invites involving the deleted user
+	if _, err = tx.Exec(ctx, `DELETE FROM user_blocks WHERE blocker_id = $1 OR blocked_id = $1`, userID); err != nil {
+		return nil, fmt.Errorf("delete user blocks: %w", err)
+	}
 	if _, err = tx.Exec(ctx, `DELETE FROM friend_invites WHERE owner_id = $1`, userID); err != nil {
-		return fmt.Errorf("delete friend invites: %w", err)
+		return nil, fmt.Errorf("delete friend invites: %w", err)
 	}
 
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return mediaURLs, nil
 }

@@ -25,7 +25,7 @@ import (
 func TestWrappedCalendar(t *testing.T) {
 	t.Setenv("WRAPPED_OVERRIDE", "")
 	router := gin.New()
-	router.GET("/app/features", AppFeatures{AllowWrappedMockDate: true}.Get)
+	router.GET("/app/features", AppFeatures{AllowMockDate: true}.Get)
 	router.GET("/stats/wrapped", func(c *gin.Context) {
 		c.Set("userID", "test-user")
 		Wrapped{AllowMockDate: true}.Get(c)

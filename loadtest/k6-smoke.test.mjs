@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 test('real k6 verifies sessions, contracts, warmup, drain and the native Windows runner', { skip: !process.env.K6, timeout: 60000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'moodila k6-'));
-  const users = new Set(); let badCookies = 0, badCSRF = 0, writes = 0, malformed = false;
+  const users = new Set(); let badCookies = 0, badCSRF = 0, writes = 0, likes = 0, badSaveSource = 0, malformed = false;
   let delayed = false, healthAt = 0;
   const server = createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
@@ -19,23 +19,32 @@ test('real k6 verifies sessions, contracts, warmup, drain and the native Windows
     if (url.pathname === '/auth/login') {
       const email = JSON.parse(raw).email; users.add(email);
       res.setHeader('Set-Cookie', [`access_token=${email}; HttpOnly; Path=/`, `refresh_token=${email}; HttpOnly; Path=/`]);
-      return send({ csrf_token: email });
+      return send({ user: { id: email }, csrf_token: email });
     }
     const cookie = (req.headers.cookie || '').match(/access_token=([^;]+)/)?.[1];
     if (!users.has(cookie)) { badCookies++; res.statusCode = 401; return send({ error: 'cookie missing' }); }
     if (delayed && Date.now() - healthAt >= 4000) await new Promise(resolve => setTimeout(resolve, 2000));
+    if (req.method === 'POST' && /^\/feed\/[^/]+\/like$/.test(url.pathname)) {
+      likes++;
+      if (req.headers['x-csrf-token'] !== cookie) badCSRF++;
+      return send({ entry_id: '00000000-0000-0000-0000-000000000001', like_count: 1, liked_by_me: true, reactions: [] });
+    }
     switch (url.pathname) {
-      case '/feed': return send({ items: [{ id: 'entry' }], next_cursor: 'cursor' });
+      case '/feed': return send({ items: [{ id: '00000000-0000-0000-0000-000000000001', author: { id: 'friend' } }], next_cursor: 'cursor' });
       case '/entries/summary': return send(malformed ? { wrong: 'HTTP 200 with wrong schema' } : { entry_count: 15 });
       case '/entries/me': return send([]);
       case '/users/me': return send({ user: { id: cookie } });
-      case '/notifications/unread-count': return send({ unread_count: 0 });
+      case '/notifications/unread-count': return send({ unread_count: 2 });
+      case '/notifications': return send([]);
+      case '/announcements/inbox': return send([]);
       case '/entries/search': return send({ entries: [] });
       case '/stats': return send({ total_entries: 15, mood_series: [] });
       case '/entries': {
         writes++;
+        const payload = JSON.parse(raw);
+        if (!['quick_mood_log', 'full_form'].includes(payload.save_source)) badSaveSource++;
         if (req.headers['x-csrf-token'] !== cookie) badCSRF++;
-        return send({ id: 'entry', date: JSON.parse(raw).date });
+        return send({ id: '00000000-0000-0000-0000-000000000002', date: payload.date });
       }
       default: res.statusCode = 404; send({ error: 'unexpected route' });
     }
@@ -56,7 +65,7 @@ test('real k6 verifies sessions, contracts, warmup, drain and the native Windows
     const { exit, output } = await run(process.env.K6, args);
     assert.equal(exit, 0, output);
     const report = JSON.parse(await readFile(path, 'utf8'));
-    assert.equal(users.size, 4); assert.equal(badCookies, 0); assert.equal(badCSRF, 0); assert.ok(writes > 0);
+    assert.equal(users.size, 4); assert.equal(badCookies, 0); assert.equal(badCSRF, 0); assert.equal(badSaveSource, 0); assert.ok(writes > 0); assert.ok(likes > 0);
     assert.equal(report.result.status, 'invalid'); assert.equal(report.result.complete, true);
     assert.equal(report.metrics.ready_users.values.count, 4);
     assert.equal(report.metrics.measured_users.values.count, 4);

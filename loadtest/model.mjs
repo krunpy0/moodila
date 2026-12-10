@@ -1,4 +1,4 @@
-export const actions = ['feed', 'calendar', 'feed', 'notifications', 'pagination', 'calendar', 'feed', 'stats', 'feed', 'write', 'calendar', 'feed', 'pagination', 'profile', 'feed', 'stats', 'calendar', 'search', 'feed', 'notifications'];
+export const actions = ['feed', 'calendar', 'feed', 'notifications', 'pagination', 'calendar', 'feed', 'stats', 'react', 'write', 'calendar', 'feed', 'pagination', 'profile', 'feed', 'stats', 'calendar', 'search', 'feed', 'notifications'];
 export const operations = [...new Set(actions)];
 export const outcomes = ['ok', 'invalid_response', 'transport_error', 'rate_limited', 'http_4xx', 'http_5xx', 'http_other'];
 

@@ -17,10 +17,11 @@ import (
 )
 
 type Users struct {
-	Users   repository.Users
-	Entries repository.Entries
-	Friends repository.Friends
-	Storage storage.S3
+	Users         repository.Users
+	Entries       repository.Entries
+	Friends       repository.Friends
+	Storage       storage.S3
+	AllowMockDate bool
 }
 
 type profileUpdateInput struct {
@@ -104,7 +105,7 @@ func (h Users) Me(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load friends"})
 		return
 	}
-	now := ParseRequestTime(c)
+	now := ParseRequestTime(c, h.AllowMockDate)
 	activeThemes := GetActiveSeasonalThemeIDs(now)
 
 	c.JSON(http.StatusOK, profileResponse{
@@ -222,7 +223,11 @@ func (h Users) FriendProfile(c *gin.Context) {
 		return
 	}
 
-	currentMonth := time.Now().Format("2006-01")
+	today, err := currentDate(time.Now(), c.GetHeader("X-Time-Zone"))
+	if err != nil {
+		today = time.Now()
+	}
+	currentMonth := today.Format("2006-01")
 	month, nextMonth, _ := monthBounds(currentMonth)
 	summary, err := h.Entries.VisibleSummary(ctx, friendID, requesterID, month, nextMonth)
 	if err != nil {

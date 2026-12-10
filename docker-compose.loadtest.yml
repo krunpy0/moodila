@@ -13,6 +13,8 @@ services:
       - loadtest-postgres:/var/lib/postgresql/data
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track_planning=on", "-c", "max_parallel_workers_per_gather=0"]
     cpuset: "${CPUSET:-0}"
+    cpu_period: ${CPU_PERIOD:-10000}
+    cpu_quota: ${DB_CPU_QUOTA:-10000}
     mem_limit: "${DB_MEM:-512m}"
     memswap_limit: "${DB_MEM:-512m}"
     healthcheck:
@@ -41,8 +43,34 @@ services:
       DISABLE_RATE_LIMIT: "${DISABLE_RATE_LIMIT:-false}"
       GOMAXPROCS: "${GOMAXPROCS:-1}"
     cpuset: "${CPUSET:-0}"
+    cpu_period: ${CPU_PERIOD:-10000}
+    cpu_quota: ${API_CPU_QUOTA:-10000}
     mem_limit: "${API_MEM:-512m}"
     memswap_limit: "${API_MEM:-512m}"
+
+  wan:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: moodila-wan-loadtest
+    profiles: ["wan"]
+    entrypoint: ["/app/moodila-wanproxy"]
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      WAN_LISTEN: ":8081"
+      WAN_TARGET: "api:8080"
+      WAN_RTT_MS: "${WAN_RTT_MS:-45}"
+      WAN_JITTER_MS: "${WAN_JITTER_MS:-15}"
+      WAN_UP_MBPS: "${WAN_UP_MBPS:-3}"
+      WAN_DOWN_MBPS: "${WAN_DOWN_MBPS:-10}"
+      WAN_SERVER_MBPS: "${WAN_SERVER_MBPS:-100}"
+    cpuset: "${GENERATOR_CPUSET:-1}"
+    mem_limit: "256m"
+    memswap_limit: "256m"
 
 volumes:
   loadtest-postgres:

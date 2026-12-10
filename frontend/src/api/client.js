@@ -72,7 +72,9 @@ function clearCSRFFromIDB() {
 
 export const setCSRFToken = (token) => {
   if (typeof token === 'string' && token.trim() !== '') {
-    inMemoryCSRF = token.trim()
+    const trimmed = token.trim()
+    if (trimmed === inMemoryCSRF) return
+    inMemoryCSRF = trimmed
     saveCSRFToIDB(inMemoryCSRF)
     if (typeof localStorage !== 'undefined') {
       try {
@@ -171,7 +173,7 @@ async function refreshToken() {
 export async function api(path, options = {}) {
   const csrfToken = getCSRFToken()
   let mockDate = null
-  if (typeof localStorage !== 'undefined') {
+  if (import.meta.env?.DEV && typeof localStorage !== 'undefined') {
     try {
       mockDate = localStorage.getItem('moodshare_mock_date')
     } catch {}
@@ -189,10 +191,6 @@ export async function api(path, options = {}) {
     ...options,
     headers,
   })
-
-  if (res && res.headers && res.headers.get('X-CSRF-Token')) {
-    setCSRFToken(res.headers.get('X-CSRF-Token'))
-  }
 
   if (
     res.status === 401 &&
@@ -214,9 +212,6 @@ export async function api(path, options = {}) {
         _isRetry: true,
         headers: newHeaders,
       })
-      if (res && res.headers && res.headers.get('X-CSRF-Token')) {
-        setCSRFToken(res.headers.get('X-CSRF-Token'))
-      }
     } catch (error) {
       if (error.status !== 401 && error.status !== 403) throw error
     }
@@ -226,7 +221,10 @@ export async function api(path, options = {}) {
     throw await responseError(res)
   }
 
-  if (res.status === 204) return null
+  if (res.status === 204) {
+    extractCSRF(res, null)
+    return null
+  }
   const data = await res.json()
   extractCSRF(res, data)
   return data
