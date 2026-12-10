@@ -25,8 +25,8 @@ export default function EvolutionSlide({ data, slide }) {
         <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full" role="img" aria-label={ui('evolution.curve')}>
           <defs>
             <linearGradient id="wrapped-evo-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="rgb(var(--slide-accent))" stopOpacity="0.18" />
-              <stop offset="1" stopColor="rgb(var(--slide-accent))" stopOpacity="0" />
+              <stop offset="0" stopColor="rgb(var(--color-primary))" stopOpacity="0.18" />
+              <stop offset="1" stopColor="rgb(var(--color-primary))" stopOpacity="0" />
             </linearGradient>
           </defs>
           {area && <path d={area} fill="url(#wrapped-evo-fill)" />}
@@ -34,7 +34,7 @@ export default function EvolutionSlide({ data, slide }) {
             <path
               d={line}
               fill="none"
-              stroke="rgb(var(--slide-accent))"
+              stroke="rgb(var(--color-primary))"
               strokeWidth="2.5"
               strokeLinecap="round"
               pathLength="1"

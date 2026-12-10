@@ -4,7 +4,7 @@ import { SlideShell, useWrappedText } from './shared'
 
 export default function TagsSlide({ data, slide }) {
   const { language, ui, unit, tag } = useWrappedText()
-  const { top, booster, bestDay } = data.tags
+  const { top, booster, best_day: bestDay } = data.tags
   const max = Math.max(1, top[0]?.entry_count || 1)
 
   return (
