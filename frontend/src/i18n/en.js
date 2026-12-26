@@ -12,6 +12,8 @@ export const en = {
     "adviceHint": "Feel free to suggest a solution or share your experience.",
     "reach_out": "Reach out to me",
     "reach_outHint": "I want to talk things through.",
+    "distract_me": "Distract me",
+    "distract_meHint": "Message me on Telegram about something else.",
     "no_discussion": "No discussion for now",
     "no_discussionHint": "I want to share, but I am not ready to discuss it.",
     "closeHint": "This option only closes new comments. Existing comments will stay, and reactions will remain available.",

@@ -2,6 +2,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../context/LanguageContext'
 import { useTheme } from '../context/ThemeContext'
+import NavSnow from './NavSnow'
 import { haptics } from '../utils/haptics'
 
 const items = [
@@ -15,13 +16,14 @@ const items = [
 export default function BottomNav() {
   const { pathname } = useLocation()
   const { t } = useLanguage()
-  const { isHalloween } = useTheme()
+  const { isHalloween, theme } = useTheme()
 
   return (
     <nav
       aria-label={t('nav.home')}
       className="winter-nav fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-4 mx-auto z-50 flex max-w-md items-center justify-around rounded-full bg-surface/90 border border-outline-variant/30 px-3 py-2 shadow-floating backdrop-blur-xl lg:hidden select-none touch-manipulation"
     >
+      {theme.startsWith('new-year-') && <NavSnow />}
       {items.map(([to, icon, labelKey]) => {
         const active = to && pathname === to
         const label = t(labelKey)

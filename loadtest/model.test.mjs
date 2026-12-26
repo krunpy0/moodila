@@ -19,11 +19,14 @@ function fixture() {
   }
   for (let i = 0; i < c.duration / 60; i++) {
     set(`window_users{window:${i}}`, { count: c.ccu });
+    set(`requests_completed{window:${i}}`, { count: 300 });
+    set(`request_duration{window:${i}}`, { 'p(95)': 50 });
+    set(`request_ok{window:${i}}`, { rate: 1 });
     set(`actions_completed{window:${i}}`, { count: 200 });
     set(`action_duration{window:${i}}`, { 'p(95)': 100 });
     set(`action_ok{window:${i}}`, { rate: 1 });
     for (const op of operations) {
-      set(`requests_completed{op:${op},window:${i}}`, { count: 20 });
+      set(`requests_completed{op:${op},window:${i}}`, { count: 30 });
       set(`request_duration{op:${op},window:${i}}`, { 'p(95)': 50 });
       set(`request_ok{op:${op},window:${i}}`, { rate: 1 });
     }
@@ -90,6 +93,8 @@ for (const [name, mutate] of [
 for (const [name, key, values] of [
   ['slow operation hidden among fast ones', 'request_duration{op:stats}', { 'p(95)': 301 }],
   ['operation degrading in final minute', 'request_duration{op:stats,window:4}', { 'p(95)': 301 }],
+  ['aggregate requests degrading in final minute', 'request_duration{window:4}', { 'p(95)': 301 }],
+  ['aggregate request errors in final minute', 'request_ok{window:4}', { rate: 0.98 }],
   ['refresh failure', 'auth_ok', { rate: 0.99 }],
   ['semantic errors with HTTP 200', 'request_ok{op:feed}', { rate: 0.98 }],
   ['slow final minute', 'action_duration{window:4}', { 'p(95)': 1501 }],
@@ -133,12 +138,21 @@ test('throughput excludes drained requests and detailed statistics preserve meas
   assert.equal(result.requests.outcomes.rate_limited, 1);
   assert.equal(result.windows[0].rps, 3);
   assert.equal(result.windows[0].users, c.ccu);
-  assert.equal(result.windows[0].byOperation.feed.samples, 20);
+  assert.equal(result.windows[0].byOperation.feed.samples, 30);
   const readable = formatReport(result, c);
   assert.match(readable, /CCU 25: PASSED/);
   assert.match(readable, /p50\s+p90\s+p95\s+p99/);
   assert.match(readable, /rate_limited=1/);
   assert.equal(readable.includes('NaN'), false);
+});
+
+test('single outlier in low-sample (op, window) bucket (<30 samples) does not fail when full-run op SLO and aggregate window SLO pass', () => {
+  const { c, data } = fixture();
+  data.metrics['requests_completed{op:react,window:2}'].values.count = 11;
+  data.metrics['request_duration{op:react,window:2}'].values['p(95)'] = 950;
+  // Full-run op p95 (163 ms <= 300 ms) and Window 2 aggregate request p95 (50 ms <= 300 ms) both pass.
+  data.metrics['request_duration{op:react}'].values['p(95)'] = 163;
+  assert.equal(summarize(data, c).status, 'passed');
 });
 
 test('invalid configuration stops before sending traffic', () => {

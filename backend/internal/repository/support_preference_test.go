@@ -63,7 +63,7 @@ func TestSupportPreferenceIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{"listen", "advice", "reach_out", "no_discussion", ""} {
+	for _, value := range []string{"listen", "advice", "reach_out", "distract_me", "no_discussion", ""} {
 		save(date, &value)
 		entry, err := entries.ByDate(ctx, author, date)
 		if err != nil || entry.SupportPreference != value {

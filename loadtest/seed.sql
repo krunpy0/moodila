@@ -370,3 +370,6 @@ VACUUM ANALYZE announcement_user_state;
 VACUUM ANALYZE entry_save_counts;
 VACUUM ANALYZE user_friend_visibility;
 VACUUM ANALYZE entry_friend_visibility;
+
+-- Flush all dirty seed buffers and recycle WAL segments before k6 starts
+CHECKPOINT;

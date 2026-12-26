@@ -101,6 +101,7 @@ export const wrappedRu = {
         advice: 'Совет',
         reach_out: 'Напиши мне',
         no_discussion: 'Без обсуждений',
+        distract_me: 'Отвлеките меня',
       },
     },
     social: {

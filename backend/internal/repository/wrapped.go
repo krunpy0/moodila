@@ -136,7 +136,8 @@ const wrappedCoreSQL = `WITH ` + wrappedFriendsCTE + `,
 				COUNT(*) FILTER (WHERE e.support_preference = 'listen'),
 				COUNT(*) FILTER (WHERE e.support_preference = 'advice'),
 				COUNT(*) FILTER (WHERE e.support_preference = 'reach_out'),
-				COUNT(*) FILTER (WHERE e.support_preference = 'no_discussion')
+				COUNT(*) FILTER (WHERE e.support_preference = 'no_discussion'),
+				COUNT(*) FILTER (WHERE e.support_preference = 'distract_me')
 			]::int[] AS preferences,
 			COUNT(*) FILTER (WHERE e.is_hidden)::int AS hidden,
 			COUNT(*) FILTER (WHERE NOT e.is_hidden AND EXISTS (

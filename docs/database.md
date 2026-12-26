@@ -43,7 +43,7 @@
 
 ### 2.2. `entries` (Записи настроения и дня)
 - **Первичный ключ:** `id UUID DEFAULT gen_random_uuid()`.
-- **Поля:** `user_id` (FK `users` ON DELETE CASCADE), `date` (DATE NOT NULL), `mood` (SMALLINT 1–5), `tags` (TEXT[] NOT NULL DEFAULT '{}'), `text` (TEXT NOT NULL DEFAULT ''), `support_preference` (TEXT NOT NULL DEFAULT '', CHECK: '', listen, advice, reach_out, no_discussion), `photo_url` (TEXT), `audio_url` (TEXT), `audio_duration` (INT), `is_hidden` (BOOLEAN NOT NULL DEFAULT false), `created_at`.
+- **Поля:** `user_id` (FK `users` ON DELETE CASCADE), `date` (DATE NOT NULL), `mood` (SMALLINT 1–5), `tags` (TEXT[] NOT NULL DEFAULT '{}'), `text` (TEXT NOT NULL DEFAULT ''), `support_preference` (TEXT NOT NULL DEFAULT '', CHECK: '', listen, advice, reach_out, distract_me, no_discussion), `photo_url` (TEXT), `audio_url` (TEXT), `audio_duration` (INT), `is_hidden` (BOOLEAN NOT NULL DEFAULT false), `created_at`.
 - **Ограничения:** `UNIQUE (user_id, date)`. Пользователь может иметь строго одну запись за конкретную календарную дату.
 
 ### 2.3. `friendships` (Связи дружбы)

@@ -101,6 +101,7 @@ export const wrappedEn = {
         advice: 'Advice',
         reach_out: 'Reach out',
         no_discussion: 'No discussion',
+        distract_me: 'Distract me',
       },
     },
     social: {

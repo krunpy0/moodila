@@ -29,13 +29,18 @@ for (const op of operations) {
 }
 for (const outcome of outcomes) thresholds[`request_outcomes{outcome:${outcome}}`] = ['count>=0'];
 for (let i = 0; i < Math.ceil(c.duration / 60); i++) {
-  for (const name of ['window_users', 'request_finishes', 'action_finishes']) thresholds[`${name}{window:${i}}`] = ['count>=0'];
-  thresholds[`actions_completed{window:${i}}`] = ['count>=0'];
+  for (const name of ['window_users', 'request_finishes', 'action_finishes', 'requests_completed', 'actions_completed']) {
+    thresholds[`${name}{window:${i}}`] = ['count>=0'];
+  }
+  thresholds[`request_duration{window:${i}}`] = [`p(95)<=${c.p95}`];
+  thresholds[`request_ok{window:${i}}`] = [`rate>=${1 - c.errorRate}`];
   thresholds[`action_duration{window:${i}}`] = [`p(95)<=${c.actionP95}`];
   thresholds[`action_ok{window:${i}}`] = [`rate>=${1 - c.errorRate}`];
   for (const op of operations) {
-    thresholds[`request_duration{op:${op},window:${i}}`] = [`p(95)<=${c.p95}`];
-    thresholds[`request_ok{op:${op},window:${i}}`] = [`rate>=${1 - c.errorRate}`];
+    // Sub-metrics are materialized for handleSummary; summarize() enforces per-(op, window)
+    // SLO only when sample count >= minWindowOpSamples (30), preventing N~10 max-lotteries.
+    thresholds[`request_duration{op:${op},window:${i}}`] = ['p(95)>=0'];
+    thresholds[`request_ok{op:${op},window:${i}}`] = ['rate>=0'];
     thresholds[`requests_completed{op:${op},window:${i}}`] = ['count>=0'];
   }
 }

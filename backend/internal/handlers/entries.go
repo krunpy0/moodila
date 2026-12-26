@@ -427,7 +427,7 @@ func monthBounds(month string) (string, string, error) {
 func validateEntryAt(input entryInput, today time.Time) error {
 	if input.SupportPreference != nil {
 		switch *input.SupportPreference {
-		case "", "listen", "advice", "reach_out", "no_discussion":
+		case "", "listen", "advice", "reach_out", "distract_me", "no_discussion":
 		default:
 			return errors.New("invalid support_preference")
 		}

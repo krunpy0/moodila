@@ -16,6 +16,7 @@ export function config(env) {
     duration: number('MEASURE_SECONDS', 300, 1, true), think: number('THINK_SECONDS', 7, 0.1),
     p95: number('P95_THRESHOLD', 300, 1), actionP95: number('ACTION_P95_THRESHOLD', 1500, 1),
     errorRate: number('ERROR_THRESHOLD', 0.01, 0), minSamples: number('MIN_SAMPLES', quick ? 5 : 20, 1, true),
+    minWindowOpSamples: number('MIN_WINDOW_OP_SAMPLES', 30, 5, true),
     quick,
     generatorIsolated: env.ISOLATED_GENERATOR === 'true' || env.SEPARATE_GENERATOR === 'true', smoke: env.SCENARIO === 'smoke',
   };
@@ -93,6 +94,7 @@ export function summarize(data, c) {
     const seconds = Math.min(60, c.duration - i * 60), tag = `{window:${i}}`;
     const completed = count(`actions_completed${tag}`), p95 = values(`action_duration${tag}`)['p(95)'];
     const ok = values(`action_ok${tag}`).rate;
+    const reqP95 = values(`request_duration${tag}`)['p(95)'], reqOk = values(`request_ok${tag}`).rate;
     const minimumActions = Math.floor(0.7 * c.ccu * seconds / (c.think + c.actionP95 / 1000));
     const observedSeconds = Math.max(0, Math.min(seconds, measuredSeconds - i * 60));
     const users = count(`window_users${tag}`);
@@ -100,11 +102,14 @@ export function summarize(data, c) {
     windows.push({ index: i, seconds, observedSeconds, users, requests: count(`request_finishes${tag}`),
       rps: observedSeconds ? count(`request_finishes${tag}`) / observedSeconds : null,
       actionsPerSecond: observedSeconds ? count(`action_finishes${tag}`) / observedSeconds : null,
+      requestP95Ms: reqP95 ?? null, requestErrorRate: reqOk == null ? null : 1 - reqOk,
       actions: completed, minimumActions, ...stats(`actions_completed${tag}`, `action_duration${tag}`, `action_ok${tag}`), byOperation });
     if (users !== c.ccu) invalid.push(`Not every user participated in window ${i}`);
-    if (!Number.isFinite(p95) || !Number.isFinite(ok)) invalid.push(`Missing measurement window ${i}`);
+    if (!Number.isFinite(p95) || !Number.isFinite(ok) || !Number.isFinite(reqP95) || !Number.isFinite(reqOk)) invalid.push(`Missing measurement window ${i}`);
     else {
       if (completed < minimumActions) failures.push(`Window ${i}: user activity fell below the model's minimum`);
+      if (reqP95 > c.p95) failures.push(`Window ${i}: request p95 exceeds ${c.p95} ms`);
+      if (1 - reqOk > c.errorRate + 1e-12) failures.push(`Window ${i}: request errors exceed ${c.errorRate}`);
       if (p95 > c.actionP95) failures.push(`Window ${i}: action p95 exceeds ${c.actionP95} ms`);
       if (1 - ok > c.errorRate + 1e-12) failures.push(`Window ${i}: action errors exceed ${c.errorRate}`);
     }
@@ -114,7 +119,7 @@ export function summarize(data, c) {
       const success = values(`request_ok${suffix}`).rate;
       byOperation[op] = stats(`requests_completed${suffix}`, `request_duration${suffix}`, `request_ok${suffix}`);
       if (n < 5 || !Number.isFinite(latency) || !Number.isFinite(success)) invalid.push(`Insufficient samples: ${op} in window ${i}`);
-      else if (latency > c.p95 || 1 - success > c.errorRate + 1e-12) failures.push(`Window ${i}: ${op} breached request SLO`);
+      else if (n >= c.minWindowOpSamples && (latency > c.p95 || 1 - success > c.errorRate + 1e-12)) failures.push(`Window ${i}: ${op} breached request SLO`);
     }
   }
   return {

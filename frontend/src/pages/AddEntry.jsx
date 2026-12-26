@@ -19,6 +19,7 @@ import { useModalKeyboard } from '../hooks/useModalKeyboard'
 import { safeNavigateBack } from '../utils/navigation'
 import { haptics } from '../utils/haptics'
 import { readEntryDraft, writeEntryDraft } from '../utils/entryDraft'
+import { SUPPORT_PREFERENCES } from '../utils/supportPreferences'
 
 const createEmptyEntryForm = (date, text = '') => ({
   date,
@@ -498,7 +499,7 @@ export default function AddEntry() {
             </div>
             <p id="support-optional" className="mt-xs text-body-sm text-on-surface-variant">{t('support.optional')}</p>
             <div className="mt-sm space-y-xs">
-              {['listen', 'advice', 'reach_out', 'no_discussion'].map((value) => (
+              {SUPPORT_PREFERENCES.map((value) => (
                 <label key={value} className={`flex cursor-pointer items-start gap-sm rounded-md p-sm transition-colors hover:bg-surface-container ${form.support_preference === value ? 'bg-surface-container' : ''}`}>
                   <input type="radio" name="support_preference" value={value} checked={form.support_preference === value}
                     onChange={() => setForm((current) => ({ ...current, support_preference: value }))}

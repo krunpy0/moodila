@@ -18,7 +18,7 @@ Gemini 4 Neon: Ниже — разбор категорий Spotify Wrapped 2024
 ## 2. Какие данные реально есть в Moodila
 
 Согласно [docs/database.md](file:///F:/moodila/docs/database.md), [entry.go](file:///F:/moodila/backend/internal/models/entry.go) и [moods.js](file:///F:/moodila/frontend/src/utils/moods.js), у нас уже хранятся:
-- **`entries`**: `date` (1 запись на дату), `mood` (`1..5`), `tags` (`TEXT[]`), `text`, `photo_url`, `audio_url`, `audio_duration` (сек), `support_preference` (`''`, `listen`, `advice`, `reach_out`, `no_discussion`), `is_hidden`, `created_at`.
+- **`entries`**: `date` (1 запись на дату), `mood` (`1..5`), `tags` (`TEXT[]`), `text`, `photo_url`, `audio_url`, `audio_duration` (сек), `support_preference` (`''`, `listen`, `advice`, `reach_out`, `distract_me`, `no_discussion`), `is_hidden`, `created_at`.
 - **`likes`**: реакции друзей (`❤️`, `🫂`, `👏`, `💡`, `😁`, `🔥` из [ReactionIcon.jsx](file:///F:/moodila/frontend/src/components/ReactionIcon.jsx)), `created_at`.
 - **`comments`**: комментарии друзей и пользователя, `created_at`.
 - **`friendships`**: статус `accepted`, `created_at`/`updated_at`.

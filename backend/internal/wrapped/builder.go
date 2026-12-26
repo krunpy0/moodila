@@ -46,7 +46,7 @@ type Data struct {
 	VisibleEntries   int
 	CustomEntries    int
 	FriendCount      int
-	PreferenceCounts [4]int // listen, advice, reach_out, no_discussion
+	PreferenceCounts [5]int // listen, advice, reach_out, no_discussion, distract_me
 	Streak           models.WrappedStreak
 	Months           []models.WrappedMonth
 	Weekdays         []models.WrappedDay
@@ -265,7 +265,7 @@ func openness(data Data) *models.WrappedTemplate {
 	n := data.Numbers.EntryCount
 	favorite := ""
 	best := 0
-	for i, preference := range []string{"listen", "advice", "reach_out", "no_discussion"} {
+	for i, preference := range []string{"listen", "advice", "reach_out", "no_discussion", "distract_me"} {
 		if data.PreferenceCounts[i] > best {
 			favorite, best = preference, data.PreferenceCounts[i]
 		}
